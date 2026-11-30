@@ -21,7 +21,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T14 DONE AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
 - T15 DONE CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
 
-- T16 PLANNED AI hardening follow-ups (T14 review): optional fail-closed limiter for Groq routes; refund quota when Groq fails; client cooldown on 401/5xx; drain Groq error body; strip \p{Cf} + NFKC in cleanForPrompt; fuller privacy copy (amounts, counts, totals); tests for abort-during-body-read and timer cleanup.
+- T16 IN_PROGRESS AI hardening follow-ups (T14 review): optional fail-closed limiter for Groq routes; refund quota when Groq fails; client cooldown on 401/5xx; drain Groq error body; strip \p{Cf} + NFKC in cleanForPrompt; fuller privacy copy (amounts, counts, totals); tests for abort-during-body-read and timer cleanup.
 
 ## Phase 2 — Correctness & reliability
 - T20 DONE Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
@@ -38,12 +38,12 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
 - T31 DONE First-run "Get started" card and "Load demo data".
 - T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
-- T33 PLANNED Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
+- T33 IN_PROGRESS Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
 - T34 DONE Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
 - T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
 - T36 DONE README rewrite (Postgres, JWT, Groq, setup).
 
-- T37 PLANNED Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
+- T37 IN_PROGRESS Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
