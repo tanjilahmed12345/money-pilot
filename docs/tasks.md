@@ -37,7 +37,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T27 IN_PROGRESS Follow-ups (T26 review): exponential backoff in rerun-watcher on failure (cap ~10 min); recurring apply skips only a squatted item instead of rolling back all; reconcile a nextDueDate merge skipped due to a pending edit (merge when the key clears); hook tests for useApplyRecurring/useEnsureNetWorthSnapshot.
 
 ## Phase 3 — UX
-- T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
+- T30 IN_PROGRESS Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
 - T31 DONE First-run "Get started" card and "Load demo data".
 - T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 DONE Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
