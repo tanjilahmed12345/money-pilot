@@ -39,7 +39,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 ## Phase 3 — UX
 - T30 IN_PROGRESS Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
 - T31 DONE First-run "Get started" card and "Load demo data".
-- T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
+- T32 IN_PROGRESS Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 DONE Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
 - T34 DONE Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
 - T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
@@ -65,7 +65,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40b DONE Pure account logic: types, rules, balance, schemas. Coder: backend-developer. Depends: none (pure; may be pushed before the migration if it imports nothing generated). Spec: accounts.md "Data model", "Balance computation". [Note: accountFieldsShape exported but wired into transaction/recurring schemas in T40d/T40e; md5 default id verified against Postgres in pglite for 54 ids.]
     - Acceptance: `src/types` gains `Account`, `AccountType`, optional `accountId`/`toAccountId` on `Transaction` and `RecurringTransaction`; `src/lib/account-rules.ts` (account type list as a const, `accountRef` lenient UUID-shape check, `validateAccountFields`, `defaultAccountId(userId)` matching the SQL `md5` form, `resolveDefaultAccount`); `src/lib/account-balance.ts` (`computeAccountBalances`, `totalBalance`; integer-paisa sums); zod `accountCreateSchema`/`accountUpdateSchema` and `accountId`/`toAccountId` added to transaction create/update/import and recurring create/update schemas, strict, no zod defaults.
     - Tests: balance (opening, income/expense, transfer both sides, incomplete transfer ignored, null/unknown account to default, archived excluded from total, 0.1+0.2, 1e12), rules (self-transfer, non-transfer with destination), schemas (strict, rejects `userId`, bad ref). typecheck, lint, test pass.
-  - T40c PLANNED Accounts API, `/api/data` and lazy default seed. Coder: backend-developer. Depends: T40a (migrated), T40b. Spec: accounts.md "API".
+  - T40c IN_PROGRESS Accounts API, `/api/data` and lazy default seed. Coder: backend-developer. Depends: T40a (migrated), T40b. Spec: accounts.md "API".
     - Acceptance: `GET|POST /api/accounts`, `PATCH|DELETE /api/accounts/[id]` (requireAuth, userId-scoped, strict zod, 409 name clash, 409 delete when a transaction or recurring row references it, 404 foreign id); `src/lib/accounts-server.ts` (`ensureDefaultAccount` with deterministic id and skipDuplicates, `assertOwnedAccounts`, `resolveDefaultAccountId`, `nextSortOrder`); `/api/data` returns `accounts` and seeds when the user has none, a seed failure does not fail the load; `/api/reset` deletes transactions, recurring, then accounts and re-seeds in one `$transaction`; P2021/P2022 hint log in `/api/data` and `handlePrismaError`.
     - Tests: mocked-Prisma route tests (scoping by `session.userId`, foreign id 404/400, delete 409, mass-assignment); pglite run of CRUD, seed, reset, user cascade (recorded).
   - T40d PLANNED Transaction write paths carry accounts. Coder: backend-developer. Depends: T40c. Spec: accounts.md "API" (transactions).
