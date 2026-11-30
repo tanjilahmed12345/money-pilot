@@ -156,7 +156,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         createPortal(
           // Two live regions that exist before any toast is added, so screen readers announce
           // each new message: errors assertively (role="alert"), everything else politely.
-          <div className="fixed bottom-4 right-4 z-50 w-80 max-w-[calc(100vw-2rem)]">
+          <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 lg:bottom-4 w-80 max-w-[calc(100vw-2rem)]">
             <div role="alert" aria-atomic="false">
               {visible
                 .filter((t) => t.type === "error")

@@ -10,6 +10,7 @@ import { TransactionForm } from "@/components/transactions/TransactionForm";
 import { TransactionList } from "@/components/transactions/TransactionList";
 import { TransactionFilters } from "@/components/transactions/TransactionFilters";
 import { Drawer } from "@/components/ui/Drawer";
+import { useQuickAdd } from "@/components/shared/QuickAdd";
 import { Button } from "@/components/ui/Button";
 
 const defaultFilters: FilterState = {
@@ -64,11 +65,23 @@ export default function TransactionsPage() {
   const lendBorrowTransactions = useStore((s) => s.lendBorrowTransactions);
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { openQuickAdd } = useQuickAdd();
 
   const [filters, setFilters] = useState<FilterState>(() => filtersFromParams(searchParams));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editTx, setEditTx] = useState<Transaction | null>(null);
   const [formKey, setFormKey] = useState(0);
+
+  // `/transactions?new=1` opens the add form (global quick add), then drops the flag from the URL so a
+  // refresh or Back does not reopen it. Other filter params are kept.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    openQuickAdd();
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete("new");
+    const qs = rest.toString();
+    router.replace(qs ? `/transactions?${qs}` : "/transactions", { scroll: false });
+  }, [searchParams, openQuickAdd, router]);
 
   // Sync URL → state on param changes (e.g. shared link)
   useEffect(() => {

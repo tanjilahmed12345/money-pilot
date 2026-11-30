@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useStore } from "@/store";
+import { useQuickAdd } from "./QuickAdd";
 
 // ─── Search Index ────────────────────────────────────────────
 const SEARCH_INDEX = [
@@ -96,6 +97,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   const toggleTheme = () => setTheme(isDark ? "light" : "dark");
   const router = useRouter();
   const pathname = usePathname();
+  const { openQuickAdd } = useQuickAdd();
 
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -378,6 +380,20 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
           </svg>
+        </button>
+
+        {/* Quick add (desktop; on mobile the bottom nav has the "+") */}
+        <button
+          type="button"
+          onClick={openQuickAdd}
+          aria-keyshortcuts="N"
+          className="mr-1 hidden min-h-10 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 text-sm font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] lg:inline-flex"
+        >
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Add
+          <kbd aria-hidden="true" className="rounded border border-white/30 px-1 text-[10px] font-semibold leading-4">N</kbd>
         </button>
 
         {/* Theme toggle */}

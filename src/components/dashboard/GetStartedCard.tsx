@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Drawer } from "@/components/ui/Drawer";
-import { TransactionForm } from "@/components/transactions/TransactionForm";
+import { useQuickAdd } from "@/components/shared/QuickAdd";
 import { getStartedSteps, type GetStartedInput, type GetStartedStep } from "@/lib/get-started";
 import { cn } from "@/utils";
 
@@ -37,7 +35,7 @@ const ACTION_CLASS =
   "inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--secondary)] px-3 py-1.5 text-sm font-medium text-[var(--secondary-foreground)] transition-all hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:ring-offset-2";
 
 export function GetStartedCard({ transactionCount, budgetCount, onDismiss, onLoadDemo }: GetStartedCardProps) {
-  const [addOpen, setAddOpen] = useState(false);
+  const { openQuickAdd } = useQuickAdd();
   const steps = getStartedSteps({ transactionCount, budgetCount });
 
   return (
@@ -82,7 +80,7 @@ export function GetStartedCard({ transactionCount, budgetCount, onDismiss, onLoa
                   <p className="text-xs text-[var(--muted-foreground)]">{step.description}</p>
                 </div>
                 {step.id === "transaction" ? (
-                  <Button size="sm" onClick={() => setAddOpen(true)} aria-label={actionLabel("Add", step)}>
+                  <Button size="sm" onClick={openQuickAdd} aria-label={actionLabel("Add", step)}>
                     Add
                   </Button>
                 ) : step.id === "demo" ? (
@@ -103,10 +101,6 @@ export function GetStartedCard({ transactionCount, budgetCount, onDismiss, onLoa
           </ol>
         </section>
       </Card>
-
-      <Drawer open={addOpen} onClose={() => setAddOpen(false)} title="Add Transaction">
-        {addOpen && <TransactionForm onClose={() => setAddOpen(false)} />}
-      </Drawer>
     </>
   );
 }

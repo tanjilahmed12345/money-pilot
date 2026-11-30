@@ -4,6 +4,8 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { ThemeProvider } from "./ThemeProvider";
 import { Sidebar } from "./Sidebar";
+import { BottomNav } from "./BottomNav";
+import { QuickAddProvider } from "./QuickAdd";
 import { Header } from "./Header";
 import { useDbHydration } from "@/hooks/useDbHydration";
 import { useEnsureNetWorthSnapshot } from "@/hooks/useEnsureNetWorthSnapshot";
@@ -68,16 +70,20 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
     <ThemeProvider>
       <ToastProvider>
         <RecurringAutoApply ready={!hydrationError} />
-        <Sidebar
-          mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
-        />
-        <main className="lg:ml-60 min-h-screen pb-20 lg:pb-0">
-          <Header onMobileMenuToggle={() => setMobileOpen((o) => !o)} />
-          <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-            {children}
-          </div>
-        </main>
+        <QuickAddProvider>
+          <Sidebar
+            mobileOpen={mobileOpen}
+            onMobileClose={() => setMobileOpen(false)}
+          />
+          {/* Bottom padding clears the fixed mobile bottom nav (about 4.5rem tall) plus the safe-area inset. */}
+          <main className="lg:ml-60 min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+            <Header onMobileMenuToggle={() => setMobileOpen((o) => !o)} />
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+              {children}
+            </div>
+          </main>
+          <BottomNav moreOpen={mobileOpen} onMore={() => setMobileOpen(true)} />
+        </QuickAddProvider>
       </ToastProvider>
     </ThemeProvider>
   );
