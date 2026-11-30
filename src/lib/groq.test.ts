@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aiLimitResponse, cleanForPrompt, GROQ_TIMEOUT_MS, groqChat } from "./groq";
+import { aiLimitResponse, cleanForPrompt, GROQ_TIMEOUT_MS, groqChat, shouldRefundGroqFailure } from "./groq";
 
 const fetchMock = vi.fn();
 const MESSAGES = [{ role: "user" as const, content: "hi" }];
@@ -155,6 +155,26 @@ describe("cleanForPrompt", () => {
 
   it("leaves ordinary text, including non-Latin scripts and emoji, alone", () => {
     expect(cleanForPrompt("Café ৳500 বাজার 🍕")).toBe("Café ৳500 বাজার 🍕");
+  });
+});
+
+describe("shouldRefundGroqFailure", () => {
+  it.each([
+    ["upstream", true],
+    ["timeout", true],
+    ["unconfigured", true],
+    ["bad_response", false],
+  ] as const)("%s -> %s", (reason, expected) => {
+    expect(shouldRefundGroqFailure(reason)).toBe(expected);
+  });
+
+  it("groqChat reports the reason each failure maps to", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("x", { status: 500 }));
+    expect(await groqChat(MESSAGES, 10)).toEqual({ ok: false, reason: "upstream" });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await groqChat(MESSAGES, 10)).toEqual({ ok: false, reason: "upstream" });
+    fetchMock.mockResolvedValueOnce(okResponse(""));
+    expect(await groqChat(MESSAGES, 10)).toEqual({ ok: false, reason: "bad_response" });
   });
 });
 

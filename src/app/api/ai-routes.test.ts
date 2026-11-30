@@ -346,7 +346,6 @@ describe("fail-closed limiter on the Groq routes", () => {
 describe("quota refund when Groq fails", () => {
   const failures: [string, () => void][] = [
     ["an upstream error", () => fetchMock.mockResolvedValue(new Response("x", { status: 500 }))],
-    ["a bad response shape", () => fetchMock.mockResolvedValue(groqReply(42))],
     ["a network failure", () => fetchMock.mockRejectedValue(new TypeError("fetch failed"))],
     ["a missing key", () => vi.stubEnv("GROQ_API_KEY", "")],
   ];
@@ -383,10 +382,24 @@ describe("quota refund when Groq fails", () => {
     expect(refunds()).toHaveLength(1);
   });
 
-  it("refunds when the summary text is too long to be valid", async () => {
-    fetchMock.mockResolvedValue(groqReply("x".repeat(5000)));
+  it.each([
+    ["a non-string content", () => groqReply(42)],
+    ["empty content", () => groqReply("   ")],
+    ["no choices", () => new Response(JSON.stringify({ choices: [] }), { status: 200 })],
+    ["a non-object body", () => new Response(JSON.stringify("nope"), { status: 200 })],
+  ])("does NOT refund bad_response (%s): model output can be steered by the user's text", async (_l, reply) => {
+    fetchMock.mockImplementation(async () => reply());
+    expect((await categorize(catReq())).status).toBe(503);
     expect((await spendingSummary(sumReq())).status).toBe(503);
-    expect(refunds()).toHaveLength(1);
+    expect(refunds()).toHaveLength(0);
+  });
+
+  it("does NOT refund over-length summary output", async () => {
+    fetchMock.mockResolvedValue(groqReply("x".repeat(5000)));
+    const res = await spendingSummary(sumReq());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "AI features are unavailable right now" });
+    expect(refunds()).toHaveLength(0);
   });
 
   it("does not refund on success, on an unrecognised category, or when rate limited", async () => {

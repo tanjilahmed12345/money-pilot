@@ -76,6 +76,17 @@ export async function groqChat(
   }
 }
 
+/**
+ * Whether a failed Groq call should give the caller's quota unit back. Only failures the user
+ * cannot cause: provider outage or error (`upstream`), `timeout`, and our own missing key
+ * (`unconfigured`). NOT `bad_response`: empty or invalid model output can be steered by prompt
+ * injection through the merchant or category text, so refunding it would let a user retry
+ * crafted input for free.
+ */
+export function shouldRefundGroqFailure(reason: GroqFailure): boolean {
+  return reason === "upstream" || reason === "timeout" || reason === "unconfigured";
+}
+
 /** 503 with the one generic message used for every Groq-side failure. */
 export function aiUnavailable(): NextResponse {
   return NextResponse.json({ error: AI_UNAVAILABLE_MESSAGE }, { status: 503 });
@@ -95,6 +106,8 @@ const INVISIBLE_CHARS = /[\p{Cf}\u{E0000}-\u{E007F}]/gu;
  * structure of the prompt intact. The impact of a successful injection is limited to the
  * caller's own output.
  */
+// Note: dropping ZWJ / ZWNJ (both Cf) only changes how Bengali conjuncts render inside the prompt.
+// That is cosmetic for the model and an acceptable price for closing the invisible-character gap.
 export function cleanForPrompt(value: string, maxLength = 200): string {
   return value
     .normalize("NFKC")

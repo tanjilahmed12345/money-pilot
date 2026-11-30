@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson } from "@/lib/api-utils";
 import { requireAuth } from "@/lib/auth-api";
-import { aiLimitResponse, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
+import {
+  aiLimitResponse,
+  aiUnavailable,
+  cleanForPrompt,
+  groqChat,
+  shouldRefundGroqFailure,
+} from "@/lib/groq";
 import { rateLimit, rateLimitKey, refundRateLimit } from "@/lib/rate-limit";
 import { spendingSummarySchema } from "@/lib/validation";
 
@@ -59,14 +65,15 @@ Keep it concise, warm, and encouraging. Use the currency symbol ${currency} for 
     ],
     300
   );
-  // The user got nothing for a failed call: give the quota unit back.
+  // Refund only failures the user cannot cause (outage, timeout, no key). Bad model output
+  // can be steered by the category text, so it stays counted.
   if (!result.ok) {
-    await refundRateLimit(limitKey);
+    if (shouldRefundGroqFailure(result.reason)) await refundRateLimit(limitKey);
     return aiUnavailable();
   }
   if (result.text.length > MAX_SUMMARY_CHARS) {
+    // Over-length output counts like bad_response: not refunded.
     console.error("[spending-summary] model output too long", { length: result.text.length });
-    await refundRateLimit(limitKey);
     return aiUnavailable();
   }
 

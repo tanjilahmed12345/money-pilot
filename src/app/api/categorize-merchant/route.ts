@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson } from "@/lib/api-utils";
 import { requireAuth } from "@/lib/auth-api";
-import { aiLimitResponse, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
+import {
+  aiLimitResponse,
+  aiUnavailable,
+  cleanForPrompt,
+  groqChat,
+  shouldRefundGroqFailure,
+} from "@/lib/groq";
 import { rateLimit, rateLimitKey, refundRateLimit } from "@/lib/rate-limit";
 import { categorizeMerchantSchema } from "@/lib/validation";
 
@@ -56,8 +62,9 @@ export async function POST(req: NextRequest) {
     50
   );
   if (!result.ok) {
-    // The user got nothing for this call: give the quota unit back.
-    await refundRateLimit(limitKey);
+    // Refund only failures the user cannot cause (outage, timeout, no key). Bad model output
+    // can be steered by the merchant text, so it stays counted.
+    if (shouldRefundGroqFailure(result.reason)) await refundRateLimit(limitKey);
     return aiUnavailable();
   }
 
