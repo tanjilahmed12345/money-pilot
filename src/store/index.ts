@@ -19,7 +19,15 @@ import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
 import { upsertById } from "@/lib/upsert";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
-import { ABSENT, mutate, type Cell, type RollbackContext } from "@/store/mutate";
+import {
+  ABSENT,
+  mutate,
+  resolveId,
+  setIdAlias,
+  tombstones,
+  type Cell,
+  type RollbackContext,
+} from "@/store/mutate";
 
 // Every write goes through `mutate` (src/store/mutate.ts): optimistic apply, a serialised remote
 // call per entity, rollback of only the affected row/field on failure, and a
@@ -170,9 +178,6 @@ const LIST_SLICES: ListSlice[] = [
 const idOf = (slice: ListSlice, row: AnyRow) => String(row[ID_FIELD[slice] ?? "id"]);
 const rowKey = (slice: string, id: string) => `${slice}:${id}`;
 
-/** Rows deleted optimistically and not yet confirmed; lets a late field rollback find its row. */
-const tombstones = new Map<string, { row: AnyRow }>();
-
 export const useStore = create<Store>()(
   (set, get) => {
     const rows = (slice: ListSlice) => get()[slice] as unknown as AnyRow[];
@@ -183,7 +188,8 @@ export const useStore = create<Store>()(
       slice: K,
       row: RowOf<K>,
       action: string,
-      remote: () => Promise<unknown>
+      remote: () => Promise<unknown>,
+      onSuccess?: (result: unknown, ctx: { idle(key: string): boolean }) => void
     ) => {
       const r = row as unknown as AnyRow;
       const id = idOf(slice, r);
@@ -200,6 +206,7 @@ export const useStore = create<Store>()(
         // The server never saw this row, so it must not stay in the UI.
         rollback: () => putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id)),
         remote,
+        onSuccess,
       }));
     };
 
@@ -240,17 +247,31 @@ export const useStore = create<Store>()(
           keys: [rk],
           rows: [rk],
           cells,
-          apply: () =>
-            putRows(
-              slice,
-              rows(slice).map((x) => (idOf(slice, x) === id ? { ...x, ...(patch as AnyRow) } : x))
-            ),
+          apply: () => {
+            if (rows(slice).some((x) => idOf(slice, x) === id)) {
+              putRows(
+                slice,
+                rows(slice).map((x) => (idOf(slice, x) === id ? { ...x, ...(patch as AnyRow) } : x))
+              );
+              return;
+            }
+            // The row is optimistically deleted. If that delete fails the row is restored from
+            // the tombstone, so the edit (which still goes to the server) must be in it.
+            const t = tombstones.get(rk);
+            if (t) t.row = { ...t.row, ...(patch as AnyRow) };
+          },
           remote,
         };
       });
     };
 
-    const removeRow = (slice: ListSlice, id: string, action: string, remote: () => Promise<unknown>) => {
+    const removeRow = (
+      slice: ListSlice,
+      id: string,
+      action: string,
+      remote: () => Promise<unknown>,
+      opts: { notFoundIsSuccess?: boolean } = {}
+    ) => {
       const rk = rowKey(slice, id);
       return mutate(() => {
         const list = rows(slice);
@@ -260,8 +281,9 @@ export const useStore = create<Store>()(
           action,
           keys: [rk],
           rows: [rk],
-          // 404 = already deleted elsewhere: the end state the user asked for.
-          notFoundIsSuccess: true,
+          // 404 = already deleted elsewhere: the end state the user asked for. Budgets opt out
+          // (a 404 there can mean the server holds the row under a different id).
+          notFoundIsSuccess: opts.notFoundIsSuccess ?? true,
           apply: () => {
             if (row) tombstones.set(rk, { row });
             putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
@@ -322,14 +344,20 @@ export const useStore = create<Store>()(
     ) =>
       mutate(() => {
         const before = [...rows(slice)];
-        const touchedIds = new Set([...before, ...applied].map((r) => idOf(slice, r)));
+        // Prepending skips ids already present, so apply and rollback cover only new rows and a
+        // failed import cannot remove a row that was there before.
+        const present = new Set(before.map((r) => idOf(slice, r)));
+        const rowsApplied =
+          mode === "replace" ? applied : applied.filter((r) => !present.has(idOf(slice, r)));
+        const touchedIds = new Set([...before, ...rowsApplied].map((r) => idOf(slice, r)));
         return {
           action,
           bulk: [slice],
           rows: [...touchedIds].map((id) => rowKey(slice, id)),
           apply: () =>
-            putRows(slice, mode === "replace" ? applied : [...applied, ...rows(slice)]),
-          rollback: (ctx) => rollbackReplace(slice, mode === "replace" ? before : [], applied, ctx),
+            putRows(slice, mode === "replace" ? rowsApplied : [...rowsApplied, ...rows(slice)]),
+          rollback: (ctx) =>
+            rollbackReplace(slice, mode === "replace" ? before : [], rowsApplied, ctx),
           remote,
         };
       });
@@ -359,6 +387,28 @@ export const useStore = create<Store>()(
       write: (v) => set({ aiSummary: v as Store["aiSummary"] }),
     };
 
+    /**
+     * Budget ids the server assigned that differ from the client's. Always records an alias
+     * (later calls on the local id resolve through it). The id in state is swapped only when
+     * nothing else is queued on the local id; otherwise the local id stays and the alias covers
+     * the queued and later calls.
+     */
+    const adoptBudgetIds = (pairs: [string, unknown][], idle: (key: string) => boolean) => {
+      for (const [localId, serverId] of pairs) {
+        if (typeof serverId !== "string" || serverId === localId) continue;
+        setIdAlias(localId, serverId);
+        if (!idle(rowKey("budgets", localId))) continue;
+        set((state) => {
+          const serverRowExists = state.budgets.some((b) => b.id === serverId);
+          return {
+            budgets: serverRowExists
+              ? state.budgets.filter((b) => b.id !== localId)
+              : state.budgets.map((b) => (b.id === localId ? { ...b, id: serverId } : b)),
+          };
+        });
+      }
+    };
+
     /** Savings add/withdraw: a delta applied on the server, undone locally by its inverse. */
     const adjustSavings = (id: string, delta: number, action: string) => {
       if (!Number.isFinite(delta)) return;
@@ -369,6 +419,8 @@ export const useStore = create<Store>()(
           action,
           keys: [rk],
           rows: [rk],
+          // A blind re-send after a network error could add the delta twice.
+          idempotent: false,
           apply: () =>
             set((state) => ({
               savingsGoals: state.savingsGoals.map((g) => {
@@ -496,17 +548,26 @@ export const useStore = create<Store>()(
       if (existing) {
         // The server call is an upsert by (category, month), so it is idempotent.
         updateRow("budgets", existing.id, { amount }, "set budget", () =>
-          api.budgets.set(category, amount, month, existing.id)
+          api.budgets.set(category, amount, month, resolveId(existing.id))
         );
         return;
       }
       const budget: Budget = { id: crypto.randomUUID(), category, amount, month };
-      addRow("budgets", budget, "set budget", () =>
-        api.budgets.set(category, amount, month, budget.id)
+      addRow(
+        "budgets",
+        budget,
+        "set budget",
+        () => api.budgets.set(category, amount, month, budget.id),
+        // Two tabs creating the same category+month: the server keeps the first row and returns
+        // its id. Adopt it so later deletes hit the real row.
+        (result, ctx) => adoptBudgetIds([[budget.id, (result as { id?: unknown } | null)?.id]], ctx.idle)
       );
     },
     deleteBudget: (id) => {
-      removeRow("budgets", id, "delete budget", () => api.budgets.delete(id));
+      // No notFoundIsSuccess: a 404 here may mean the row lives under another id.
+      removeRow("budgets", id, "delete budget", () => api.budgets.delete(resolveId(id)), {
+        notFoundIsSuccess: false,
+      });
     },
     clearBudgets: () => {
       bulkList("budgets", [], "replace", "clear budgets", () => api.budgets.clear());
@@ -526,6 +587,7 @@ export const useStore = create<Store>()(
         );
         const todo = additions.filter((b) => !present.has(b.category));
         const confirmed = new Set<string>();
+        const adopted: [string, unknown][] = [];
         return {
           action: "copy budgets",
           keys: todo.map((b) => rowKey("budgets", b.id)),
@@ -538,10 +600,13 @@ export const useStore = create<Store>()(
           },
           remote: async () => {
             for (const b of todo) {
-              await api.budgets.set(b.category, b.amount, b.month, b.id);
+              const res = await api.budgets.set(b.category, b.amount, b.month, b.id);
               confirmed.add(b.id);
+              const serverId = (res as { id?: unknown } | null)?.id;
+              if (typeof serverId === "string" && serverId !== b.id) adopted.push([b.id, serverId]);
             }
           },
+          onSuccess: (_result, ctx) => adoptBudgetIds(adopted, ctx.idle),
         };
       });
       return additions.length;
@@ -571,8 +636,13 @@ export const useStore = create<Store>()(
       addRow("savingsGoals", goal, "add savings goal", () => api.savingsGoals.create(goal));
     },
     updateSavingsGoal: (id, updates) => {
-      updateRow("savingsGoals", id, updates, "update savings goal", () =>
-        api.savingsGoals.update(id, updates)
+      // savedAmount changes only through addToSavings / withdrawFromSavings (server-side delta),
+      // never as an absolute value that could overwrite another tab's deposit.
+      const { savedAmount: _ignored, ...safe } = updates;
+      void _ignored;
+      if (Object.keys(safe).length === 0) return;
+      updateRow("savingsGoals", id, safe, "update savings goal", () =>
+        api.savingsGoals.update(id, safe)
       );
     },
     deleteSavingsGoal: (id) => {

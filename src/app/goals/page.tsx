@@ -125,17 +125,18 @@ export default function GoalsPage() {
     const data = {
       name: name.trim(),
       targetAmount: Number(targetAmount),
-      savedAmount: editItem ? editItem.savedAmount : 0,
       icon: icon.trim(),
       color,
       deadline,
       category: linkedCategory || undefined,
     };
     if (editItem) {
+      // No savedAmount on edit: it changes only through add/withdraw (server-side deltas), so an
+      // edit cannot overwrite a deposit made in another tab.
       updateSavingsGoal(editItem.id, data);
       toast("Goal updated");
     } else {
-      addSavingsGoal(data);
+      addSavingsGoal({ ...data, savedAmount: 0 });
       toast("Goal created");
     }
     setModalOpen(false);

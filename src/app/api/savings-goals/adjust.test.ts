@@ -164,11 +164,11 @@ describe("POST /api/savings-goals/:id/adjust", () => {
       expect(res.status).toBe(404);
     });
 
-    it("409 (not a silent success) if it keeps losing the race", async () => {
+    it("503 (transient, not a silent success) if it keeps losing the race", async () => {
       updateMany.mockResolvedValue({ count: 0 });
       findFirst.mockResolvedValue({ id: "g1" });
       const res = await POST(req({ delta: -5 }), params());
-      expect(res.status).toBe(409);
+      expect(res.status).toBe(503);
       expect(updateMany).toHaveBeenCalledTimes(6);
     });
   });

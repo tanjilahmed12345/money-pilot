@@ -412,16 +412,19 @@ describe("error statuses", () => {
     expect(toasts).toEqual([]);
   });
 
-  it("404 on a delete of each other kind of row is also success", async () => {
-    useStore.setState({ savingsGoals: [goal("g")], budgets: [{ id: "b", category: "cat-food", amount: 1, month: "2026-03" }] });
+  it("404 on a delete of other kinds of row is also success, except budgets", async () => {
+    const budget = { id: "b", category: "cat-food", amount: 1, month: "2026-03" };
+    useStore.setState({ savingsGoals: [goal("g")], budgets: [budget] });
     api.savingsGoals.delete.mockRejectedValueOnce(new ApiError(404));
     api.budgets.delete.mockRejectedValueOnce(new ApiError(404));
     store().deleteSavingsGoal("g");
     store().deleteBudget("b");
     await flushMutations();
     expect(store().savingsGoals).toEqual([]);
-    expect(store().budgets).toEqual([]);
-    expect(toasts).toEqual([]);
+    // A budget 404 may mean the server holds the row under another id: roll back and say so.
+    expect(store().budgets).toEqual([budget]);
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].message).toContain("It no longer exists");
   });
 
   it.each([

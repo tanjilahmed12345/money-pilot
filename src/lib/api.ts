@@ -21,17 +21,36 @@ const BASE = "/api";
 // so give up after a minute. The abort surfaces as a network-style failure with a Retry.
 const REQUEST_TIMEOUT_MS = 60_000;
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${url}`, {
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    ...init,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, typeof err.error === "string" ? err.error : undefined);
+/**
+ * A signal that aborts after `ms`. AbortSignal.timeout is missing on older Safari/iOS (< 16) and
+ * some Android WebViews, so fall back to an AbortController plus setTimeout; `clear` cancels that
+ * timer once the request is done so no timer outlives it.
+ */
+function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return { signal: AbortSignal.timeout(ms), clear: () => {} };
   }
-  return res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const { signal, clear } = timeoutSignal(REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${BASE}${url}`, {
+      headers: { "Content-Type": "application/json" },
+      signal,
+      ...init,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new ApiError(res.status, typeof err.error === "string" ? err.error : undefined);
+    }
+    return await res.json();
+  } finally {
+    clear();
+  }
 }
 
 // ─── Bulk Data (hydration) ─────────────────────────────────

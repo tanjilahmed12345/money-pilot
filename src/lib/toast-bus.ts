@@ -15,7 +15,7 @@ export interface ToastEvent {
   message: string;
   type?: ToastType;
   action?: ToastAction;
-  /** Auto-dismiss delay in ms. Defaults to 2700 (10000 when an action is present). */
+  /** Auto-dismiss delay in ms. 0 = stay until dismissed. Defaults to 2700, or 0 when an action is present. */
   duration?: number;
 }
 

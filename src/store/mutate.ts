@@ -34,7 +34,16 @@
  * Only transient failures (network, 429, 5xx) offer Retry. 400 / 404 / 409 / 401 are rolled
  * back with an explanatory message because repeating the same request cannot succeed.
  * Exception: a delete answered with 404 means the row is already gone, which is the state the
- * user asked for, so it counts as success (no rollback, no toast).
+ * user asked for, so it counts as success (no rollback, no toast), unless the spec opts out.
+ * Non-idempotent writes (`idempotent: false`, i.e. savings deltas) offer Retry only after a 429
+ * or 5xx. After a network error or timeout the server may have applied the change, so a blind
+ * re-send could double it; the message says to check instead.
+ * A Retry click is skipped (with "Newer changes were kept.") when a newer mutation touched the
+ * same row or field since the failed one, so Retry can never overwrite newer work.
+ *
+ * ## Robustness
+ * Hooks (`onSuccess`, `rollback`, `cleanup`) run inside try/catch and chain waits swallow
+ * rejections, so a throwing hook can never leave a key's queue stuck.
  */
 import { errorStatus } from "@/lib/api-error";
 import { emitToast } from "@/lib/toast-bus";
@@ -67,6 +76,8 @@ export interface MutationSpec {
   rows?: string[];
   /** Treat a 404 as success (deletes: the row is already gone). */
   notFoundIsSuccess?: boolean;
+  /** False if re-sending after an ambiguous failure could apply the change twice. Default true. */
+  idempotent?: boolean;
   /** Chain key of a row this mutation creates; its failure cancels later calls on that key. */
   creates?: string;
   /** Optimistic change; synchronous. */
@@ -94,11 +105,48 @@ const pending = new Map<string, number>();
 const stacks = new Map<string, StackEntry[]>();
 const touched = new Map<string, number>();
 const failedCreates = new Map<string, number>();
+/** Last mutation seq that touched a row or cell. Kept after idle (Retry checks it); capped. */
+const lastTouch = new Map<string, number>();
+const MAX_TOUCH_ENTRIES = 20_000;
+/** Rows deleted optimistically and not yet confirmed; lets late edits and rollbacks find them. */
+export const tombstones = new Map<string, { row: Record<string, unknown> }>();
+
+function noteTouch(key: string, seq: number) {
+  lastTouch.delete(key);
+  lastTouch.set(key, seq);
+  if (lastTouch.size > MAX_TOUCH_ENTRIES) {
+    const oldest = lastTouch.keys().next().value;
+    if (oldest !== undefined) lastTouch.delete(oldest);
+  }
+}
+
+/**
+ * Server-assigned ids that differ from the client-generated ones (budgets: the server keeps the
+ * first id when two tabs create the same category+month). Later calls on the local id resolve
+ * through this map. Never cleared on idle: a row may keep its local id in state.
+ */
+const idAliases = new Map<string, string>();
+export const setIdAlias = (localId: string, serverId: string) => void idAliases.set(localId, serverId);
+export const resolveId = (id: string) => idAliases.get(id) ?? id;
+
+/** Run a hook; a throw is logged (without data) and never escapes into the queue. */
+function safely(label: string, fn: (() => void) | undefined) {
+  if (!fn) return;
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[mutate] ${label} threw`, err instanceof Error ? err.name : typeof err);
+  }
+}
 
 const sliceOf = (key: string) => key.split(":")[0];
 const barrierOf = (slice: string) => `${slice}:*`;
 
-function messageFor(action: string, status: number | undefined): { message: string; retry: boolean } {
+function messageFor(
+  action: string,
+  status: number | undefined,
+  idempotent: boolean
+): { message: string; retry: boolean } {
   switch (status) {
     case 409:
       return { message: `Couldn't save — ${action}. It already exists.`, retry: false };
@@ -112,10 +160,18 @@ function messageFor(action: string, status: number | undefined): { message: stri
       return { message: `Couldn't save — ${action}. The server rejected the data.`, retry: false };
     case 401:
       return { message: `Couldn't save — ${action}. Your session has expired. Sign in again.`, retry: false };
-    default:
-      // network error, timeout, 429, 5xx
-      return { message: `Couldn't save — ${action}. Retry?`, retry: true };
   }
+  if (idempotent) {
+    // network error, timeout, 429, 5xx
+    return { message: `Couldn't save — ${action}. Retry?`, retry: true };
+  }
+  if (status !== undefined && (status === 429 || status >= 500)) {
+    return { message: `Couldn't save — ${action}. Retry?`, retry: true };
+  }
+  return {
+    message: `Couldn't save — ${action}. It may or may not have gone through; refresh to check before trying again.`,
+    retry: false,
+  };
 }
 
 function releaseIfIdle() {
@@ -123,6 +179,7 @@ function releaseIfIdle() {
     stacks.clear();
     touched.clear();
     failedCreates.clear();
+    tombstones.clear();
   }
 }
 
@@ -140,7 +197,9 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
     stack.push({ seq, before: cell.read() });
     stacks.set(cell.id, stack);
   }
+  const touchKeys = [...(spec.rows ?? []), ...cells.map((c) => c.id)];
   for (const row of spec.rows ?? []) touched.set(row, seq);
+  for (const k of touchKeys) noteTouch(k, seq);
 
   spec.apply();
 
@@ -164,7 +223,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
   inflight++;
 
   const task: Promise<void> = (async () => {
-    await Promise.all(waits);
+    await Promise.all(waits.map((w) => w.catch(() => undefined)));
 
     const cancelled = keys.some((k) => {
       const failedAt = failedCreates.get(k);
@@ -212,7 +271,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
 
     if (!failed) {
       finishCells(false);
-      spec.onSuccess?.(result, { idle: (key) => !pending.has(key) });
+      safely("onSuccess", () => spec.onSuccess?.(result, { idle: (key) => !pending.has(key) }));
       return;
     }
 
@@ -220,20 +279,35 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
     // A cancelled call acted on a row the server never had; its optimistic effect (e.g. a
     // delete) is already the correct end state, so it is not undone.
     if (cancelled) return;
-    spec.rollback?.({ isLatestOnRow: (row) => touched.get(row) === seq });
+    safely("rollback", () => spec.rollback?.({ isLatestOnRow: (row) => touched.get(row) === seq }));
     if (spec.creates) failedCreates.set(spec.creates, seq);
 
     const status = errorStatus(failure);
     console.error("[mutate] write failed", { action: spec.action, status });
-    const { message, retry } = messageFor(spec.action, status);
+    const { message, retry } = messageFor(spec.action, status, spec.idempotent !== false);
+    const retryNow = () => {
+      // Field updates: never re-apply over something newer.
+      if (cells.length > 0 && touchKeys.some((k) => (lastTouch.get(k) ?? 0) > seq)) {
+        emitToast({ message: "Newer changes were kept.", type: "info" });
+        return;
+      }
+      void mutate(build, attempt + 1);
+    };
+    let retried = false;
+    const retryOnce = () => {
+      if (retried) return;
+      retried = true;
+      retryNow();
+    };
     emitToast({
       message,
       type: "error",
-      duration: retry ? 10_000 : 6_000,
-      action: retry ? { label: "Retry", onClick: () => void mutate(build, attempt + 1) } : undefined,
+      // 0 = stays until dismissed. A message with a button must not vanish while it is being read.
+      duration: retry ? 0 : 8_000,
+      action: retry ? { label: "Retry", onClick: retryOnce } : undefined,
     });
   })().finally(() => {
-    spec.cleanup?.();
+    safely("cleanup", spec.cleanup?.bind(spec));
     for (const k of ownKeys) if (tails.get(k) === task) tails.delete(k);
     active.delete(task);
     inflight--;
@@ -257,6 +331,9 @@ export function resetMutationState(): void {
   stacks.clear();
   touched.clear();
   failedCreates.clear();
+  lastTouch.clear();
+  tombstones.clear();
+  idAliases.clear();
   active.clear();
   inflight = 0;
 }

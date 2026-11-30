@@ -67,7 +67,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         }
       }
       if (!applied) {
-        return NextResponse.json({ error: "Savings goal is being updated, try again" }, { status: 409 });
+        // Transient contention, not a conflict in the data: 503 lets the client Retry.
+        return NextResponse.json({ error: "Savings goal is being updated, try again" }, { status: 503 });
       }
     } else {
       const exists = await prisma.savingsGoal.findFirst({ where, select: { id: true } });
