@@ -43,7 +43,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
 - T36 DONE README rewrite (Postgres, JWT, Groq, setup).
 
-- T37 IN_PROGRESS Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
+- T37 DONE Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
