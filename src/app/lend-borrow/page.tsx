@@ -308,8 +308,8 @@ export default function LendBorrowPage() {
       {/* Floating Add Button */}
       <button
         onClick={() => openAdd()}
-        aria-label="Add transaction"
-        className="fixed bottom-24 lg:bottom-8 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/30 hover:scale-105 active:scale-95 transition-transform"
+        aria-label="Add lend or borrow entry"
+        className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/30 hover:scale-105 active:scale-95 transition-transform"
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 5v14M5 12h14" />

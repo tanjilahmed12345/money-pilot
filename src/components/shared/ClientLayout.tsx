@@ -75,7 +75,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
             mobileOpen={mobileOpen}
             onMobileClose={() => setMobileOpen(false)}
           />
-          {/* Bottom padding clears the fixed mobile bottom nav (about 4.5rem tall) plus the safe-area inset. */}
+          {/* Bottom padding clears the fixed mobile bottom nav (about 4rem tall) plus the safe-area inset. */}
           <main className="lg:ml-60 min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
             <Header onMobileMenuToggle={() => setMobileOpen((o) => !o)} />
             <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
