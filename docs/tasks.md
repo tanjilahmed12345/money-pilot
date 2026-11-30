@@ -47,7 +47,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T37 DONE Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
-- T38 PLANNED Accessibility follow-ups (T33/T32): transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
+- T38 PLANNED Accessibility follow-ups (T33/T32/T42): move resolveDueDate into src/lib/recurring.ts (shared by due-this-week and recurring-apply); pure helper + test for Header search flat index/ARIA; transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
 
 - T39 IN_PROGRESS Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
 
@@ -102,5 +102,5 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40n PLANNED (stretch, optional) Move or merge transactions between accounts. Coder: fullstack-developer. Depends: T40m. Spec: accounts.md "Edge cases" (existing history lands in "Cash").
     - Acceptance: `POST /api/accounts/[id]/merge {into}` moves all transactions and recurring rows (both columns) to the target in one `$transaction`, then archives the source; both accounts must be the user's; 400 for same or archived target; UI action on `/accounts` with confirm; store mutate with rollback; tests for scoping, transfer rows that would become self-transfers (rejected or destination cleared, state the rule in the PR).
 - T41 DONE Navigation regroup into 6 sections with redirects.
-- T42 IN_PROGRESS PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
+- T42 DONE PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
 - Later: split transactions, receipts, offline queue, Playwright smoke suite.
