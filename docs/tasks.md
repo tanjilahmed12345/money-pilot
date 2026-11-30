@@ -49,7 +49,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T38 PLANNED Accessibility follow-ups (T33/T32): transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
 
-- T39 PLANNED Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
+- T39 IN_PROGRESS Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
@@ -101,6 +101,6 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
     - Acceptance: tests asserting transfers (with accounts) do not change income/expense totals, `getMonthlyData`, reports data and anomaly output; end-to-end pglite script covering migrate legacy data, then accounts CRUD, transfer, CSV import, recurring apply, lend/borrow, reset, user delete (output recorded in task notes); README feature list and `docs/db-runbook.md` verify step updated (drift check empty after the code lands); full `typecheck`, `lint`, `test`, `build` pass.
   - T40n PLANNED (stretch, optional) Move or merge transactions between accounts. Coder: fullstack-developer. Depends: T40m. Spec: accounts.md "Edge cases" (existing history lands in "Cash").
     - Acceptance: `POST /api/accounts/[id]/merge {into}` moves all transactions and recurring rows (both columns) to the target in one `$transaction`, then archives the source; both accounts must be the user's; 400 for same or archived target; UI action on `/accounts` with confirm; store mutate with rollback; tests for scoping, transfer rows that would become self-transfers (rejected or destination cleared, state the rule in the PR).
-- T41 PLANNED Navigation regroup into 6 sections with redirects.
-- T42 PLANNED PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
+- T41 IN_PROGRESS Navigation regroup into 6 sections with redirects.
+- T42 IN_PROGRESS PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
 - Later: split transactions, receipts, offline queue, Playwright smoke suite.
