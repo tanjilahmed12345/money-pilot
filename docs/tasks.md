@@ -26,7 +26,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 ## Phase 2 — Correctness & reliability
 - T20 DONE Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
 - T21 DONE Recurring auto-apply as an idempotent server endpoint: catch up on overdue periods, keep month-end dates stable, make it atomic.
-- T22 IN_PROGRESS Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
+- T22 IN_PROGRESS Lend/borrow ↔ transaction linked by a deterministic paired id (sha256 of the entry id; decision 2026-12-01: no schema change). Server-side atomic create/edit/delete of both rows; one-way cascade (paired transactions are read-only on the Transactions page).
 - T23 DONE Schema: user relations with onDelete Cascade (no category FKs: refs are bare strings incl. "overall"); `@@index([userId, date])`. Decision 2026-11-30: money stays Float (Decimal would change every API payload to strings for an invisible rounding gain; amounts are displayed at 2 dp). Revisit only if a real rounding bug appears.
 - T24 DONE Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
 
