@@ -118,3 +118,51 @@ describe("request timeout", () => {
     expect(toasts).toHaveLength(1);
   });
 });
+
+describe("R2 timeout fallback (no AbortSignal.timeout) clears its timer on every outcome", () => {
+  const original = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+  });
+  afterEach(() => { if (original) Object.defineProperty(AbortSignal, "timeout", original); });
+
+  it("no timer outlives a success, a 500, a non-JSON 200 and a network error", async () => {
+    behaviour = () => ok();
+    await api.transactions.update("a", { title: "x" });
+    expect(vi.getTimerCount()).toBe(0);
+    behaviour = () => Promise.resolve(new Response("{}", { status: 500 }));
+    await api.transactions.update("a", { title: "x" }).catch(() => undefined);
+    expect(vi.getTimerCount()).toBe(0);
+    behaviour = () => Promise.resolve(new Response("<html>", { status: 200 }));
+    await api.transactions.update("a", { title: "x" }).catch(() => undefined);
+    expect(vi.getTimerCount()).toBe(0);
+    behaviour = () => Promise.reject(new TypeError("net"));
+    await api.transactions.update("a", { title: "x" }).catch(() => undefined);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a hung edit is aborted at 60 s by the fallback and the queued edit then runs", async () => {
+    behaviour = (n, signal) => (n === 1 ? hang(signal) : ok());
+    useStore.getState().updateTransaction("a", { title: "A" });
+    useStore.getState().updateTransaction("a", { title: "B" });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(fetchCalls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await flushMutations();
+    expect(fetchCalls).toHaveLength(2);
+    expect(useStore.getState().transactions[0].title).toBe("B");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("adjust that times out (abort) offers no Retry through the real api layer", async () => {
+    useStore.setState({ savingsGoals: [{ id: "g", name: "G", targetAmount: 10, savedAmount: 1, color: "#000", icon: "x", deadline: "" }] });
+    behaviour = (_n, signal) => hang(signal);
+    useStore.getState().addToSavings("g", 5);
+    await vi.advanceTimersByTimeAsync(60_001);
+    await flushMutations();
+    expect(toasts[0].action).toBeUndefined();
+    expect(useStore.getState().savingsGoals[0].savedAmount).toBe(1);
+  });
+});

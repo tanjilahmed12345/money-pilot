@@ -346,9 +346,14 @@ export const useStore = create<Store>()(
         const before = [...rows(slice)];
         // Prepending skips ids already present, so apply and rollback cover only new rows and a
         // failed import cannot remove a row that was there before.
-        const present = new Set(before.map((r) => idOf(slice, r)));
-        const rowsApplied =
-          mode === "replace" ? applied : applied.filter((r) => !present.has(idOf(slice, r)));
+        // Ids repeated inside the payload keep their first row (the server's skipDuplicates does the same).
+        const present = new Set(mode === "replace" ? [] : before.map((r) => idOf(slice, r)));
+        const rowsApplied = applied.filter((r) => {
+          const id = idOf(slice, r);
+          if (present.has(id)) return false;
+          present.add(id);
+          return true;
+        });
         const touchedIds = new Set([...before, ...rowsApplied].map((r) => idOf(slice, r)));
         return {
           action,
@@ -395,7 +400,7 @@ export const useStore = create<Store>()(
      */
     const adoptBudgetIds = (pairs: [string, unknown][], idle: (key: string) => boolean) => {
       for (const [localId, serverId] of pairs) {
-        if (typeof serverId !== "string" || serverId === localId) continue;
+        if (typeof serverId !== "string" || serverId === "" || serverId === localId) continue;
         setIdAlias(localId, serverId);
         if (!idle(rowKey("budgets", localId))) continue;
         set((state) => {
@@ -603,7 +608,7 @@ export const useStore = create<Store>()(
               const res = await api.budgets.set(b.category, b.amount, b.month, b.id);
               confirmed.add(b.id);
               const serverId = (res as { id?: unknown } | null)?.id;
-              if (typeof serverId === "string" && serverId !== b.id) adopted.push([b.id, serverId]);
+              if (typeof serverId === "string" && serverId !== "" && serverId !== b.id) adopted.push([b.id, serverId]);
             }
           },
           onSuccess: (_result, ctx) => adoptBudgetIds(adopted, ctx.idle),
