@@ -176,6 +176,23 @@ export const recurringUpdateSchema = z
   .partial()
   .refine(nonEmpty, NON_EMPTY_MSG);
 
+/**
+ * POST /api/recurring/apply. `today` is the client's local calendar date (the server runs in
+ * UTC); the route additionally checks it is within a day of the server's UTC date.
+ * `forceId` applies just that item's next occurrence now ("Apply" button); `dueDate` is the
+ * due date the client was showing, so a stale or repeated click becomes a no-op.
+ */
+export const recurringApplySchema = z
+  .strictObject({
+    today: dateString,
+    forceId: uuid.optional(),
+    dueDate: dateString.optional(),
+  })
+  .refine((v) => v.forceId !== undefined || v.dueDate === undefined, {
+    message: "dueDate requires forceId",
+    path: ["dueDate"],
+  });
+
 // ─── Savings goals ─────────────────────────────────────────
 
 const savingsGoalShape = {

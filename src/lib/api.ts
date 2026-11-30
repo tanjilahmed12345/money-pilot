@@ -42,6 +42,18 @@ export interface AllData {
   lendBorrowTransactions: LendBorrowTransaction[];
 }
 
+/** Response of POST /api/recurring/apply. */
+export interface RecurringApplyResult {
+  /** Transactions for the occurrences handled (including ones a concurrent call created). */
+  transactions: Transaction[];
+  /** The recurring items as they are now (advanced nextDueDate). */
+  recurring: RecurringTransaction[];
+  /** Transactions this call created. */
+  applied: number;
+  /** Ids of items with more overdue occurrences than one call applies. */
+  truncated: string[];
+}
+
 export const api = {
   // ─── Hydration ────────────────────────────────────────────
   fetchAll: () => request<AllData>("/data"),
@@ -129,6 +141,15 @@ export const api = {
       }),
     delete: (id: string) =>
       request(`/recurring/${id}`, { method: "DELETE" }),
+    /**
+     * Server-side apply of due recurring items (idempotent). Without `forceId` it catches
+     * up every overdue period; with `forceId` it applies that item's next occurrence now.
+     */
+    apply: (body: { today: string; forceId?: string; dueDate?: string }) =>
+      request<RecurringApplyResult>("/recurring/apply", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
   },
 
   // ─── Savings Goals ────────────────────────────────────────

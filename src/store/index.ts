@@ -16,7 +16,8 @@ import {
   LendBorrowTransaction,
 } from "@/types";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
-import { api } from "@/lib/api";
+import { api, type RecurringApplyResult } from "@/lib/api";
+import { upsertById } from "@/lib/upsert";
 
 // Fire-and-forget helper — logs errors but doesn't block the UI
 function sync(fn: () => Promise<unknown>) {
@@ -52,6 +53,8 @@ interface RecurringSlice {
   addRecurring: (r: Omit<RecurringTransaction, "id">) => void;
   updateRecurring: (id: string, r: Partial<RecurringTransaction>) => void;
   deleteRecurring: (id: string) => void;
+  /** Merge the result of POST /api/recurring/apply (rows the server already saved) by id. No sync. */
+  applyRecurringResult: (result: Pick<RecurringApplyResult, "transactions" | "recurring">) => void;
 }
 
 interface SavingsSlice {
@@ -158,6 +161,11 @@ export const useStore = create<Store>()(
         set({ _dbHydrated: true, _hydrationError: message });
       }
     },
+    applyRecurringResult: ({ transactions, recurring }) =>
+      set((state) => ({
+        transactions: upsertById(state.transactions, transactions),
+        recurringTransactions: upsertById(state.recurringTransactions, recurring),
+      })),
 
     // ─── Transactions ──────────────────────────────────────
     transactions: [],

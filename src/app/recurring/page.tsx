@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useStore } from "@/store";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { RecurringTransaction, TransactionType, RecurringTag } from "@/types";
@@ -13,8 +13,9 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
+import { api } from "@/lib/api";
 import {
-  calcNextDueDate, advanceDueDate, isDueToday, isOverdue,
+  calcNextDueDate, isDueToday, isOverdue,
   daysUntilDue, TAG_COLORS, TAG_LABELS,
 } from "@/lib/recurring";
 
@@ -31,7 +32,7 @@ export default function RecurringPage() {
   const addRecurring = useStore((s) => s.addRecurring);
   const updateRecurring = useStore((s) => s.updateRecurring);
   const deleteRecurring = useStore((s) => s.deleteRecurring);
-  const addTransaction = useStore((s) => s.addTransaction);
+  const applyRecurringResult = useStore((s) => s.applyRecurringResult);
   const { toast } = useToast();
   const catMap = Object.fromEntries(categories.map((c) => [c.id, c]));
 
@@ -46,29 +47,6 @@ export default function RecurringPage() {
   const [startDate, setStartDate] = useState(todayLocal());
   const [tag, setTag] = useState<RecurringTag>("other");
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  // Auto-apply due transactions on mount
-  const autoApplied = useMemo(() => new Set<string>(), []);
-  useEffect(() => {
-    const today = todayLocal();
-    for (const r of recurringTransactions) {
-      if (r.paused || autoApplied.has(r.id)) continue;
-      const due = (r.nextDueDate && isDateOnly(r.nextDueDate) ? r.nextDueDate : "") || calcNextDueDate(r.frequency, r.startDate);
-      if (due <= today) {
-        addTransaction({
-          title: r.title,
-          amount: r.amount,
-          type: r.type,
-          category: r.category,
-          date: today,
-          notes: r.notes ? `${r.notes} (auto-recurring)` : "Auto-recurring transaction",
-        });
-        updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, due, r.startDate) });
-        autoApplied.add(r.id);
-        toast(`Auto-applied: ${r.title}`, "info");
-      }
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Enrich with computed due dates
   const enriched = useMemo(() =>
@@ -103,18 +81,27 @@ export default function RecurringPage() {
     toast(r.paused ? `${r.title} resumed` : `${r.title} paused`);
   }, [updateRecurring, toast]);
 
-  const applyNow = useCallback((r: typeof enriched[number]) => {
-    addTransaction({
-      title: r.title,
-      amount: r.amount,
-      type: r.type,
-      category: r.category,
-      date: todayLocal(),
-      notes: r.notes ? `${r.notes} (recurring)` : "Recurring transaction",
-    });
-    updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, r.nextDue, r.startDate) });
-    toast("Transaction applied");
-  }, [addTransaction, updateRecurring, toast]);
+  // "Apply" books the next single occurrence today (possibly early) through the server.
+  // The id is derived from (item, due date) there and `dueDate` makes a repeated click a
+  // no-op; `applying` also stops a second request while the first is in flight.
+  const [applying, setApplying] = useState<Set<string>>(new Set());
+  const applyNow = useCallback(async (r: typeof enriched[number]) => {
+    setApplying((s) => new Set(s).add(r.id));
+    try {
+      const result = await api.recurring.apply({ today: todayLocal(), forceId: r.id, dueDate: r.nextDue });
+      applyRecurringResult(result);
+      toast(result.applied > 0 ? "Transaction applied" : "Already applied", result.applied > 0 ? "success" : "info");
+    } catch (err) {
+      console.error("[applyRecurring] Failed:", err instanceof Error ? err.message : err);
+      toast("Could not apply, please try again", "error");
+    } finally {
+      setApplying((s) => {
+        const next = new Set(s);
+        next.delete(r.id);
+        return next;
+      });
+    }
+  }, [applyRecurringResult, toast]);
 
   const openAdd = () => {
     setEditItem(null);
@@ -272,7 +259,7 @@ export default function RecurringPage() {
                   </div>
                   <div className="flex items-center gap-1">
                     {!r.paused && (
-                      <Button variant="primary" size="sm" onClick={() => applyNow(r)}>
+                      <Button variant="primary" size="sm" disabled={applying.has(r.id)} onClick={() => applyNow(r)}>
                         Apply
                       </Button>
                     )}

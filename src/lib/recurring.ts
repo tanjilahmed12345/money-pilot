@@ -45,9 +45,9 @@ function startStep(frequency: Frequency, base: string, today: string): number {
 /**
  * First due date on or after today, rolling forward from `fromDate`.
  * A missing or malformed `fromDate` ("2025-02-30", "05/01/2025") yields today.
+ * `today` defaults to the local date; the server passes the client's date instead.
  */
-export function calcNextDueDate(frequency: Frequency, fromDate?: string): string {
-  const today = todayLocal();
+export function calcNextDueDate(frequency: Frequency, fromDate?: string, today: string = todayLocal()): string {
   const base = fromDate && isDateOnly(fromDate) ? fromDate : today;
 
   // If the base date is today or in the future, return it

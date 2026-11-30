@@ -6,9 +6,22 @@ import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { useDbHydration } from "@/hooks/useDbHydration";
 import { useEnsureNetWorthSnapshot } from "@/hooks/useEnsureNetWorthSnapshot";
+import { useApplyRecurring } from "@/hooks/useApplyRecurring";
 import { useStore } from "@/store";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
-import { ToastProvider } from "@/components/ui/Toast";
+import { ToastProvider, useToast } from "@/components/ui/Toast";
+
+// Lives inside ToastProvider so the hook can report what it applied.
+function RecurringAutoApply({ ready }: { ready: boolean }) {
+  const { toast } = useToast();
+  useApplyRecurring(ready, (count, firstTitle) =>
+    toast(
+      count === 1 ? `Auto-applied: ${firstTitle}` : `Added ${count} recurring transactions`,
+      "info"
+    )
+  );
+  return null;
+}
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const hydrated = useDbHydration();
@@ -52,6 +65,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>
       <ToastProvider>
+        <RecurringAutoApply ready={!hydrationError} />
         <Sidebar
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
