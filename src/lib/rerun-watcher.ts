@@ -7,6 +7,17 @@
 /** Check interval for a date change while the tab is open. */
 export const RERUN_CHECK_MS = 60_000;
 
+/** First wait after a failed run; doubles with every further consecutive failure. */
+export const RERUN_BACKOFF_BASE_MS = 60_000;
+/** Longest wait between attempts after repeated failures. */
+export const RERUN_BACKOFF_MAX_MS = 600_000;
+
+/** Wait before the next attempt after `failures` consecutive failed runs: 1 m, 2 m, 4 m ... 10 m. */
+export function backoffMs(failures: number): number {
+  if (failures <= 0) return 0;
+  return Math.min(RERUN_BACKOFF_BASE_MS * 2 ** Math.min(failures - 1, 20), RERUN_BACKOFF_MAX_MS);
+}
+
 /**
  * True when the job must run for period `now` ("YYYY-MM-DD" or "YYYY-MM"): it never succeeded
  * (`last` null) or last succeeded for a different period. Any difference counts, so a clock
@@ -22,9 +33,21 @@ export interface RerunGate {
   last: string | null;
   /** A run is in flight. */
   running: boolean;
+  /** Consecutive failed runs for `failKey`; reset by a success or a new period. */
+  failures: number;
+  /** Period the failures were counted for. */
+  failKey: string | null;
+  /** Epoch ms before which no new attempt starts (backoff). */
+  nextAttemptAt: number;
 }
 
-export const createRerunGate = (): RerunGate => ({ last: null, running: false });
+export const createRerunGate = (): RerunGate => ({
+  last: null,
+  running: false,
+  failures: 0,
+  failKey: null,
+  nextAttemptAt: 0,
+});
 
 /** Minimal slice of `Document` the watcher needs; injectable for tests. */
 export interface VisibilitySource {
@@ -46,15 +69,25 @@ export interface RerunWatcherOptions {
   intervalMs?: number;
   /** Defaults to `document` in the browser; null means no visibility listener. */
   visibility?: VisibilitySource | null;
+  /** Clock for the backoff; defaults to `Date.now`. */
+  now?: () => number;
 }
 
 /**
  * Checks at start, on `visibilitychange` to visible, and every `intervalMs` while visible. A
- * check runs the job only if the period changed since the last successful run and no run is in
- * flight. Returns `stop`, which removes the listener and the timer.
+ * check runs the job only if the period changed since the last successful run, no run is in
+ * flight and the backoff has elapsed.
+ *
+ * Backoff: after consecutive failed runs (false or rejection) the next attempt waits 1 m, 2 m,
+ * 4 m ... capped at 10 m (`backoffMs`), so a down server or a persistent error is not hit every
+ * minute. A success resets it, and so does a new period key. The wait lives in the gate and is
+ * checked by every trigger, so a `visibilitychange` cannot bypass it. A one-shot timer fires
+ * when the wait ends (the minute tick alone would add up to a minute of lag).
+ *
+ * Returns `stop`, which removes the listener and the timers.
  */
 export function startRerunWatcher(opts: RerunWatcherOptions): () => void {
-  const { gate, currentKey, run, intervalMs = RERUN_CHECK_MS } = opts;
+  const { gate, currentKey, run, intervalMs = RERUN_CHECK_MS, now = Date.now } = opts;
   const visibility =
     opts.visibility === undefined
       ? typeof document === "undefined"
@@ -62,11 +95,19 @@ export function startRerunWatcher(opts: RerunWatcherOptions): () => void {
         : document
       : opts.visibility;
   let stopped = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const check = () => {
     if (stopped || gate.running) return;
     const key = currentKey();
     if (!shouldRerun(gate.last, key)) return;
+    if (gate.failKey !== key) {
+      // New period: earlier failures say nothing about it.
+      gate.failures = 0;
+      gate.failKey = key;
+      gate.nextAttemptAt = 0;
+    }
+    if (now() < gate.nextAttemptAt) return;
     gate.running = true;
     let task: Promise<boolean>;
     try {
@@ -77,7 +118,18 @@ export function startRerunWatcher(opts: RerunWatcherOptions): () => void {
     task
       .catch(() => false)
       .then((ok) => {
-        if (ok) gate.last = key;
+        if (ok) {
+          gate.last = key;
+          gate.failures = 0;
+          gate.nextAttemptAt = 0;
+          return;
+        }
+        gate.failures += 1;
+        gate.failKey = key;
+        const wait = backoffMs(gate.failures);
+        gate.nextAttemptAt = now() + wait;
+        if (retryTimer !== undefined) clearTimeout(retryTimer);
+        if (!stopped) retryTimer = setTimeout(onTick, wait);
       })
       .finally(() => {
         gate.running = false;
@@ -98,6 +150,7 @@ export function startRerunWatcher(opts: RerunWatcherOptions): () => void {
   return () => {
     stopped = true;
     clearInterval(timer);
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
     visibility?.removeEventListener("visibilitychange", onVisibility);
   };
 }

@@ -18,9 +18,13 @@ import { applyRecurring, isPlausibleClientDate } from "@/lib/recurring-apply";
  * Idempotent and race-safe (deterministic transaction ids plus an optimistic lock on
  * nextDueDate); see applyRecurring. Always scoped to the session user.
  *
- * 200 { transactions, recurring, applied, truncated }
+ * An item whose occurrence id is already used by another user's row is skipped whole (not
+ * claimed, nothing inserted); the rest still apply.
+ *
+ * 200 { transactions, recurring, applied, truncated, skipped }
  *   transactions: rows for the occurrences handled, recurring: the items as they are now,
- *   applied: how many transactions THIS call created, truncated: item ids with more due.
+ *   applied: how many transactions THIS call created, truncated: item ids with more due,
+ *   skipped: item ids left untouched because of a squatted occurrence id.
  */
 export async function POST(req: NextRequest) {
   const [session, err] = await requireAuth();

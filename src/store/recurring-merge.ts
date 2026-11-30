@@ -1,6 +1,6 @@
 import type { RecurringTransaction, Transaction } from "@/types";
 import { upsertById } from "@/lib/upsert";
-import { hasPendingMutation } from "@/store/mutate";
+import { hasPendingCell, hasPendingMutation, mutationClock, onIdle, touchedSince } from "@/store/mutate";
 
 /** "Is a local mutation queued or in flight on this entity key?" (`slice:id`). */
 export type PendingCheck = (key: string) => boolean;
@@ -32,23 +32,72 @@ export function mergeAppliedTransactions(
  * row (a queued edit or delete would otherwise be undone, or its rollback snapshot made wrong).
  * Items the store does not have are ignored: apply never creates an item, so an unknown id is
  * one the user just deleted (or another tab made), and hydration brings the latter.
+ *
+ * `onSkip(id, nextDueDate)` is called for every merge skipped because of a pending mutation, so
+ * the caller can reconcile it once the row settles (see `deferDueMerge`).
  */
 export function mergeAppliedRecurring(
   local: RecurringTransaction[],
   incoming: RecurringTransaction[],
-  isPending: PendingCheck = hasPendingMutation
+  isPending: PendingCheck = hasPendingMutation,
+  onSkip?: (id: string, nextDueDate: string) => void
 ): RecurringTransaction[] {
   if (incoming.length === 0) return local;
   const dueById = new Map<string, string>();
   for (const r of incoming) if (r.nextDueDate) dueById.set(r.id, r.nextDueDate);
+  return mergeDueDates(local, dueById, isPending, onSkip);
+}
 
+/** Set `nextDueDate` per item id with the same rules as `mergeAppliedRecurring`. */
+export function mergeDueDates(
+  local: RecurringTransaction[],
+  dueById: Map<string, string>,
+  isPending: PendingCheck,
+  onSkip?: (id: string, nextDueDate: string) => void
+): RecurringTransaction[] {
   let changed = false;
   const next = local.map((row) => {
     const due = dueById.get(row.id);
     if (due === undefined || due === row.nextDueDate) return row;
-    if (isPending(`recurringTransactions:${row.id}`)) return row;
+    if (isPending(`recurringTransactions:${row.id}`)) {
+      onSkip?.(row.id, due);
+      return row;
+    }
     changed = true;
     return { ...row, nextDueDate: due };
   });
   return changed ? next : local;
+}
+
+/** Server due dates whose merge was skipped, waiting for the row's mutations to settle. */
+const deferred = new Map<string, { nextDueDate: string; since: number }>();
+
+/**
+ * Remember a `nextDueDate` merge that was skipped because the row had a pending mutation, and
+ * apply it once that row is idle. `merge(id, nextDueDate)` must apply it to the store (through
+ * `mergeAppliedRecurring`, which skips again if the row is busy again).
+ *
+ * The user's own edit of `nextDueDate` wins: if a pending mutation already writes that field,
+ * nothing is remembered; if one is made after the skip, the remembered value is dropped. A newer
+ * server value for the same row replaces an older remembered one.
+ *
+ * Limitation: if the user's edit of the date fails and is rolled back, the field was still
+ * touched, so the server's value is not applied until the next hydration (the database has it).
+ */
+export function deferDueMerge(id: string, nextDueDate: string, merge: (id: string, nextDueDate: string) => void): void {
+  const cell = `recurringTransactions:${id}#nextDueDate`;
+  if (hasPendingCell(cell)) return;
+  deferred.set(id, { nextDueDate, since: mutationClock() });
+  onIdle(`recurringTransactions:${id}`, () => {
+    const entry = deferred.get(id);
+    if (!entry) return;
+    deferred.delete(id);
+    if (touchedSince(cell, entry.since)) return;
+    merge(id, entry.nextDueDate);
+  });
+}
+
+/** Drop remembered merges (tests, sign-out). */
+export function resetDeferredDue(): void {
+  deferred.clear();
 }

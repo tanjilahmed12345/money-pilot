@@ -17,7 +17,12 @@ import {
 } from "@/types";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
-import { mergeAppliedRecurring, mergeAppliedTransactions } from "@/store/recurring-merge";
+import {
+  deferDueMerge,
+  mergeAppliedRecurring,
+  mergeAppliedTransactions,
+  mergeDueDates,
+} from "@/store/recurring-merge";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
 import { LIMITS } from "@/lib/validation-rules";
@@ -31,6 +36,7 @@ import {
 } from "@/lib/lend-borrow-pair";
 import {
   ABSENT,
+  hasPendingMutation,
   mutate,
   resolveId,
   setIdAlias,
@@ -575,11 +581,28 @@ export const useStore = create<Store>()(
         set({ _dbHydrated: true, _hydrationError: message });
       }
     },
-    applyRecurringResult: ({ transactions, recurring }) =>
+    applyRecurringResult: ({ transactions, recurring }) => {
+      const skipped: { id: string; nextDueDate: string }[] = [];
       set((state) => ({
         transactions: mergeAppliedTransactions(state.transactions, transactions),
-        recurringTransactions: mergeAppliedRecurring(state.recurringTransactions, recurring),
-      })),
+        recurringTransactions: mergeAppliedRecurring(
+          state.recurringTransactions,
+          recurring,
+          undefined,
+          (id, nextDueDate) => skipped.push({ id, nextDueDate })
+        ),
+      }));
+      // A due date skipped because the row was busy is applied when its mutations settle.
+      const mergeLater = (id: string, nextDueDate: string) =>
+        set((state) => ({
+          recurringTransactions: mergeDueDates(
+            state.recurringTransactions,
+            new Map([[id, nextDueDate]]),
+            hasPendingMutation
+          ),
+        }));
+      for (const { id, nextDueDate } of skipped) deferDueMerge(id, nextDueDate, mergeLater);
+    },
 
     // ─── Transactions ──────────────────────────────────────
     transactions: [],

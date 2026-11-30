@@ -111,6 +111,8 @@ const failedCreates = new Map<string, number>();
 /** Last mutation seq that touched a row or cell. Kept after idle (Retry checks it); capped. */
 const lastTouch = new Map<string, number>();
 const MAX_TOUCH_ENTRIES = 20_000;
+/** One-shot callbacks waiting for an entity key to have nothing queued or in flight. */
+const idleWaiters = new Map<string, (() => void)[]>();
 /** Rows deleted optimistically and not yet confirmed; lets late edits and rollbacks find them. */
 export const tombstones = new Map<string, { row: Record<string, unknown> }>();
 
@@ -183,6 +185,16 @@ function releaseIfIdle() {
     touched.clear();
     failedCreates.clear();
     tombstones.clear();
+  }
+}
+
+/** Run the callbacks of every key that has gone idle (nothing queued or in flight on it). */
+function notifyIdle() {
+  if (idleWaiters.size === 0) return;
+  for (const [key, callbacks] of [...idleWaiters]) {
+    if (hasPendingMutation(key)) continue;
+    idleWaiters.delete(key);
+    for (const cb of callbacks) safely("onIdle", cb);
   }
 }
 
@@ -316,6 +328,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
     active.delete(task);
     inflight--;
     releaseIfIdle();
+    notifyIdle();
   });
 
   for (const k of ownKeys) tails.set(k, task);
@@ -332,6 +345,31 @@ export function hasPendingMutation(key: string): boolean {
   return pending.has(key) || pending.has(barrierOf(sliceOf(key)));
 }
 
+/**
+ * Run `cb` once when entity key `key` (`slice:id`) has no queued or in-flight mutation left
+ * (after the last one succeeded or rolled back). Runs at once if the key is idle already. The
+ * callback must re-check what it needs: another mutation may have been queued meanwhile
+ * (the callback then waits for that one too, because idleness is re-tested each time).
+ */
+export function onIdle(key: string, cb: () => void): void {
+  if (!hasPendingMutation(key)) {
+    safely("onIdle", cb);
+    return;
+  }
+  const list = idleWaiters.get(key) ?? [];
+  list.push(cb);
+  idleWaiters.set(key, list);
+}
+
+/** Highest mutation sequence number handed out so far; a marker for `touchedSince`. */
+export const mutationClock = (): number => seqCounter;
+
+/** True if a queued or in-flight mutation writes the field cell `cellId` (`slice:id#field`). */
+export const hasPendingCell = (cellId: string): boolean => stacks.has(cellId);
+
+/** True if a mutation that started after `seq` (a `mutationClock()` value) wrote field cell `cellId`. */
+export const touchedSince = (cellId: string, seq: number): boolean => (lastTouch.get(cellId) ?? 0) > seq;
+
 /** Resolves when every queued mutation (including ones queued meanwhile) has settled. */
 export async function flushMutations(): Promise<void> {
   while (active.size > 0) await Promise.all([...active]);
@@ -347,6 +385,7 @@ export function resetMutationState(): void {
   lastTouch.clear();
   tombstones.clear();
   idAliases.clear();
+  idleWaiters.clear();
   active.clear();
   inflight = 0;
 }

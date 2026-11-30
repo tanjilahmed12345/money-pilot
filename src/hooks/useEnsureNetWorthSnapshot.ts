@@ -5,6 +5,7 @@ import { useStore } from "@/store";
 import { api } from "@/lib/api";
 import { currentMonthKey } from "@/utils/dates";
 import { createRerunGate, startRerunWatcher, type RerunGate } from "@/lib/rerun-watcher";
+import { runEnsureSnapshot } from "@/lib/rerun-jobs";
 
 /**
  * Once the store is hydrated, makes sure this month has a net-worth snapshot,
@@ -19,7 +20,8 @@ import { createRerunGate, startRerunWatcher, type RerunGate } from "@/lib/rerun-
  *
  * Touches the store only through `mergeServerSnapshot`, which adds the returned
  * snapshot when that month is missing locally. A failed or skipped run (nothing tracked yet)
- * is tried again at the next check.
+ * is tried again with exponential backoff (see `startRerunWatcher`). The body lives in
+ * `runEnsureSnapshot` (src/lib/rerun-jobs.ts).
  */
 export function useEnsureNetWorthSnapshot(ready: boolean) {
   const gate = useRef<RerunGate | null>(null);
@@ -30,19 +32,12 @@ export function useEnsureNetWorthSnapshot(ready: boolean) {
     return startRerunWatcher({
       gate: gate.current,
       currentKey: currentMonthKey,
-      run: async (month) => {
-        const state = useStore.getState();
-        if (state.assets.length === 0 && state.liabilities.length === 0) return false;
-        if (state.netWorthSnapshots.some((s) => s.month === month)) return true;
-        try {
-          const { snapshot } = await api.netWorthSnapshots.ensure(month);
-          if (snapshot) useStore.getState().mergeServerSnapshot(snapshot);
-          return true;
-        } catch (err) {
-          console.error("[ensureNetWorthSnapshot] Failed:", err instanceof Error ? err.message : err);
-          return false;
-        }
-      },
+      run: (month) =>
+        runEnsureSnapshot(month, {
+          state: () => useStore.getState(),
+          ensure: api.netWorthSnapshots.ensure,
+          merge: (snapshot) => useStore.getState().mergeServerSnapshot(snapshot),
+        }),
     });
   }, [ready]);
 }

@@ -99,7 +99,11 @@ interface Planned {
   truncated: boolean;
 }
 
-/** An occurrence id the user's own insert needs is already used by another user's row. */
+/**
+ * A planned occurrence id turned out to belong to another user's row only AFTER the up-front
+ * check (a client-chosen id on /api/transactions squatted it in between). Defensive: the
+ * normal squat case is handled before claiming by `findSquattedIds`, which skips the item.
+ */
 export class OccurrenceIdTakenError extends Error {
   constructor() {
     super("Recurring occurrence id is already used by another account");
@@ -108,13 +112,23 @@ export class OccurrenceIdTakenError extends Error {
 }
 
 /**
- * `createMany` with `skipDuplicates` inserted fewer rows than planned. Ids are deterministic per
- * (user, item, due date), so the normal reason is that this user's own row for that occurrence
- * already exists (an earlier apply, then the item's due date was edited back): fine, skip. If
- * a missing id is NOT one of this user's rows, the id is taken by someone else's row (a
- * client-chosen id on /api/transactions can squat it). Silently advancing nextDueDate would
- * lose that occurrence for good, so throw: the caller's transaction rolls back (due date and
- * every insert) and the route answers 500. Only the item ids and counts are logged.
+ * Ids among `ids` that exist and belong to ANOTHER user. Deliberately not filtered by userId:
+ * the primary key is global, so a row anywhere blocks the insert. This user's own rows are not
+ * squatted (an earlier apply, then the due date was edited back: `skipDuplicates` handles it).
+ */
+async function findSquattedIds(tx: Prisma.TransactionClient, userId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const taken = await tx.transaction.findMany({ where: { id: { in: ids } }, select: { id: true, userId: true } });
+  return new Set(taken.filter((r) => r.userId !== userId).map((r) => r.id));
+}
+
+/**
+ * `createMany` with `skipDuplicates` inserted fewer rows than planned. Normally that means this
+ * user's own row for the occurrence already exists (fine). If a missing id is NOT one of this
+ * user's rows, someone took it after `findSquattedIds` ran (a race). Silently advancing
+ * nextDueDate would lose that occurrence for good, so throw: the caller's transaction rolls
+ * back and the route answers 500. The next call detects the squat up front and skips only that
+ * item. Only the item ids and counts are logged.
  */
 async function assertSkippedRowsAreMine(
   tx: Prisma.TransactionClient,
@@ -147,6 +161,11 @@ async function assertSkippedRowsAreMine(
  * `skipDuplicates`, so a replayed occurrence can never be inserted twice either. Claim and
  * insert share the caller's transaction: both happen or neither does.
  *
+ * Squatted ids: before anything is claimed, every planned occurrence id is looked up (no userId
+ * filter). An item with an occurrence id that belongs to another user's row is skipped as a
+ * whole: not claimed (its due date stays), no rows inserted, logged (item id and count only)
+ * and returned in `skipped`. All other items apply normally.
+ *
  * Returns null when `forceId` does not belong to the user.
  */
 export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyRequest) {
@@ -158,11 +177,7 @@ export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyReq
   });
   if (forceId && items.length === 0) return null;
 
-  const planned: Planned[] = [];
-  const txRows: Prisma.TransactionCreateManyInput[] = [];
-  let applied = 0;
-  const truncated: string[] = [];
-
+  const candidates: { item: (typeof items)[number]; plan: Planned }[] = [];
   for (const item of items) {
     if (item.paused) continue;
     const like: RecurringLike = { frequency: item.frequency, startDate: item.startDate, nextDueDate: item.nextDueDate };
@@ -189,6 +204,32 @@ export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyReq
         oldNextDueDate: item.nextDueDate,
         truncated: found.truncated,
       };
+    }
+    candidates.push({ item, plan });
+  }
+
+  // Detect taken ids BEFORE claiming anything, so a squatted item can be left out whole.
+  const squatted = await findSquattedIds(
+    tx,
+    userId,
+    candidates.flatMap((c) => c.plan.occurrences.map((o) => o.id))
+  );
+
+  const planned: Planned[] = [];
+  const txRows: Prisma.TransactionCreateManyInput[] = [];
+  let applied = 0;
+  const truncated: string[] = [];
+  const skipped: string[] = [];
+
+  for (const { item, plan } of candidates) {
+    const blocked = plan.occurrences.filter((o) => squatted.has(o.id)).length;
+    if (blocked > 0) {
+      console.error("[recurring.apply] occurrence ids taken by another account; item skipped", {
+        item: item.id,
+        count: blocked,
+      });
+      skipped.push(item.id);
+      continue;
     }
     planned.push(plan);
 
@@ -221,7 +262,7 @@ export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyReq
     if (count < txRows.length) await assertSkippedRowsAreMine(tx, userId, txRows, planned);
   }
 
-  if (planned.length === 0) return { transactions: [], recurring: [], applied: 0, truncated: [] };
+  if (planned.length === 0) return { transactions: [], recurring: [], applied: 0, truncated: [], skipped };
 
   // Report the rows as they are now, including ones a concurrent call inserted for the same
   // occurrences, so this client ends up consistent with the database either way.
@@ -235,5 +276,5 @@ export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyReq
       orderBy: { createdAt: "asc" },
     }),
   ]);
-  return { transactions, recurring, applied, truncated };
+  return { transactions, recurring, applied, truncated, skipped };
 }

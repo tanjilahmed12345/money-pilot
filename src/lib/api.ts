@@ -80,6 +80,8 @@ export interface RecurringApplyResult {
   applied: number;
   /** Ids of items with more overdue occurrences than one call applies. */
   truncated: string[];
+  /** Ids of items left untouched because an occurrence id is taken by another account's row. */
+  skipped: string[];
 }
 
 export const api = {

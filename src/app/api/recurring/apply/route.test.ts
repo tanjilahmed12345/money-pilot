@@ -185,7 +185,7 @@ describe("POST /api/recurring/apply: catch-up", () => {
   it("skips a paused row even if it slipped through the query", async () => {
     mocks.tx.recurringTransaction.findMany.mockResolvedValue([item({ paused: true })]);
     const res = await POST(req({ today: "2026-11-30" }));
-    expect(await res.json()).toEqual({ transactions: [], recurring: [], applied: 0, truncated: [] });
+    expect(await res.json()).toEqual({ transactions: [], recurring: [], applied: 0, truncated: [], skipped: [] });
     expect(mocks.tx.recurringTransaction.updateMany).not.toHaveBeenCalled();
     expect(mocks.tx.transaction.createMany).not.toHaveBeenCalled();
   });
@@ -193,7 +193,7 @@ describe("POST /api/recurring/apply: catch-up", () => {
   it("does nothing for items that are not due yet", async () => {
     mocks.tx.recurringTransaction.findMany.mockResolvedValue([item({ nextDueDate: "2026-12-15" })]);
     const res = await POST(req({ today: "2026-11-30" }));
-    expect(await res.json()).toEqual({ transactions: [], recurring: [], applied: 0, truncated: [] });
+    expect(await res.json()).toEqual({ transactions: [], recurring: [], applied: 0, truncated: [], skipped: [] });
     expect(mocks.tx.recurringTransaction.updateMany).not.toHaveBeenCalled();
     expect(mocks.tx.transaction.createMany).not.toHaveBeenCalled();
   });
@@ -208,7 +208,10 @@ describe("POST /api/recurring/apply: catch-up", () => {
 
   it("reports applied from createMany and returns the rows read back, scoped to the user", async () => {
     const rows = [{ id: "t1" }, { id: "t2" }, { id: "t3" }];
-    mocks.tx.transaction.findMany.mockResolvedValue(rows);
+    // The squat check (no userId in where) finds nothing taken; the read-back returns the rows.
+    mocks.tx.transaction.findMany.mockImplementation(async ({ where }: { where: { userId?: string } }) =>
+      where.userId === undefined ? [] : rows
+    );
     mocks.tx.recurringTransaction.findMany
       .mockResolvedValueOnce([item()])
       .mockResolvedValueOnce([item({ nextDueDate: "2026-12-15" })]);
@@ -217,7 +220,7 @@ describe("POST /api/recurring/apply: catch-up", () => {
     expect(body.applied).toBe(3);
     expect(body.transactions).toEqual(rows);
     expect(body.recurring[0].nextDueDate).toBe("2026-12-15");
-    expect(mocks.tx.transaction.findMany.mock.calls[0][0].where.userId).toBe("user-me");
+    expect(mocks.tx.transaction.findMany.mock.calls[1][0].where.userId).toBe("user-me");
     expect(mocks.tx.recurringTransaction.findMany.mock.calls[1][0].where.userId).toBe("user-me");
   });
 
@@ -225,11 +228,13 @@ describe("POST /api/recurring/apply: catch-up", () => {
     mocks.tx.transaction.createMany.mockResolvedValue({ count: 1 });
     // The user's own rows exist for every planned id (e.g. due date was edited back).
     mocks.tx.transaction.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
-      where.id.in.map((id) => ({ id }))
+      where.id.in.map((id) => ({ id, userId: "user-me" }))
     );
     const res = await POST(req({ today: "2026-11-30" }));
     expect(res.status).toBe(200);
-    expect((await res.json()).applied).toBe(1);
+    const body = await res.json();
+    expect(body.applied).toBe(1);
+    expect(body.skipped).toEqual([]);
   });
 
   it("caps at 24 per item, applies the oldest, and reports truncation", async () => {
@@ -261,70 +266,136 @@ describe("POST /api/recurring/apply: catch-up", () => {
 
 describe("POST /api/recurring/apply: squatted occurrence ids", () => {
   const ids = ["2026-09-15", "2026-10-15", "2026-11-15"].map((d) => occurrenceId("user-me", RID, d));
+  const R2 = "7c2f6c1e-5d0a-4a4e-9c53-3d5a0d8f1a22";
+  const second = () =>
+    item({ id: R2, title: "Salary", type: "income", nextDueDate: "2026-11-30", startDate: "2026-11-30" });
+  const id2 = occurrenceId("user-me", R2, "2026-11-30");
 
-  it("does not look anything up when every planned row was inserted", async () => {
-    mocks.tx.transaction.findMany.mockResolvedValue([]);
-    await POST(req({ today: "2026-11-30" }));
-    // Only the final read-back, no existence check.
-    expect(mocks.tx.transaction.findMany).toHaveBeenCalledTimes(1);
-    expect(mocks.tx.transaction.findMany.mock.calls[0][0].select).toBeUndefined();
-  });
-
-  it("checks the missing ids against THIS user's rows only", async () => {
-    mocks.tx.transaction.createMany.mockResolvedValue({ count: 2 });
-    mocks.tx.transaction.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
-      where.id.in.map((id) => ({ id }))
+  /** Rows other accounts (or this one) already hold; answers the squat check by id. */
+  const existing = (rows: { id: string; userId: string }[]) =>
+    mocks.tx.transaction.findMany.mockImplementation(async ({ where }: { where: { userId?: string; id: { in: string[] } } }) =>
+      where.userId === undefined ? rows.filter((r) => where.id.in.includes(r.id)) : []
     );
-    await POST(req({ today: "2026-11-30" }));
-    const check = mocks.tx.transaction.findMany.mock.calls[0][0];
-    expect(check.where).toEqual({ userId: "user-me", id: { in: ids } });
-    expect(check.select).toEqual({ id: true });
-  });
 
-  it("a skipped id that is not the user's own row (squatted) aborts with a generic 500 and logs it", async () => {
-    mocks.tx.transaction.createMany.mockResolvedValue({ count: 2 });
-    // The user owns the first two ids; the third belongs to another account.
-    mocks.tx.transaction.findMany.mockResolvedValue([{ id: ids[0] }, { id: ids[1] }]);
-    const res = await POST(req({ today: "2026-11-30" }));
-    expect(res.status).toBe(500);
-    const text = JSON.stringify(await res.json());
-    expect(text).not.toContain("another account");
-    expect(text).not.toContain(ids[2]);
-    expect(mocks.prisma.$transaction).toHaveBeenCalledTimes(1);
-    // No read-back of rows after the failure.
-    expect(mocks.tx.transaction.findMany).toHaveBeenCalledTimes(1);
-    const logged = vi.mocked(console.error).mock.calls.flat().map((a) => JSON.stringify(a)).join(" ");
-    expect(logged).toContain("taken by another account");
-    expect(logged).toContain(RID);
-    for (const id of ids) expect(logged).not.toContain(id);
-  });
-
-  it("everything squatted (zero inserted) also aborts", async () => {
-    mocks.tx.transaction.createMany.mockResolvedValue({ count: 0 });
-    mocks.tx.transaction.findMany.mockResolvedValue([]);
-    expect((await POST(req({ today: "2026-11-30" }))).status).toBe(500);
-  });
-
-  it("applies to forceId too", async () => {
-    mocks.tx.transaction.createMany.mockResolvedValue({ count: 0 });
-    mocks.tx.transaction.findMany.mockResolvedValue([]);
-    expect((await POST(req({ today: "2026-11-30", forceId: RID }))).status).toBe(500);
-  });
-
-  it("the rejection surfaces from the transaction callback (so the real client rolls back)", async () => {
-    mocks.tx.transaction.createMany.mockResolvedValue({ count: 0 });
-    mocks.tx.transaction.findMany.mockResolvedValue([]);
-    let thrown: unknown;
-    mocks.prisma.$transaction.mockImplementation(async (fn: (t: typeof mocks.tx) => unknown) => {
-      try {
-        return await fn(mocks.tx);
-      } catch (e) {
-        thrown = e;
-        throw e;
-      }
+  it("looks the planned ids up BEFORE claiming, with no userId filter, selecting id and userId", async () => {
+    const order: string[] = [];
+    mocks.tx.transaction.findMany.mockImplementation(async () => {
+      order.push("lookup");
+      return [];
+    });
+    mocks.tx.recurringTransaction.updateMany.mockImplementation(async () => {
+      order.push("claim");
+      return { count: 1 };
     });
     await POST(req({ today: "2026-11-30" }));
-    expect((thrown as Error).name).toBe("OccurrenceIdTakenError");
+    expect(order.slice(0, 2)).toEqual(["lookup", "claim"]);
+    const check = mocks.tx.transaction.findMany.mock.calls[0][0];
+    expect(check.where).toEqual({ id: { in: ids } });
+    expect(check.select).toEqual({ id: true, userId: true });
+  });
+
+  it("one squatted occurrence skips the whole item: no claim, no insert, listed in skipped", async () => {
+    existing([{ id: ids[1], userId: "user-other" }]);
+    const res = await POST(req({ today: "2026-11-30" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ transactions: [], recurring: [], applied: 0, truncated: [], skipped: [RID] });
+    expect(mocks.tx.recurringTransaction.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.transaction.createMany).not.toHaveBeenCalled();
+  });
+
+  it("other items still apply normally and the skipped one is excluded from rows and claims", async () => {
+    mocks.tx.recurringTransaction.findMany.mockResolvedValue([item(), second()]);
+    existing([{ id: ids[2], userId: "user-other" }]);
+    const res = await POST(req({ today: "2026-11-30" }));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.skipped).toEqual([RID]);
+    expect(mocks.tx.recurringTransaction.updateMany).toHaveBeenCalledTimes(1);
+    expect(mocks.tx.recurringTransaction.updateMany.mock.calls[0][0].where.id).toBe(R2);
+    const { data } = mocks.tx.transaction.createMany.mock.calls[0][0];
+    expect(data.map((d: { id: string }) => d.id)).toEqual([id2]);
+    // Read-back only asks for the applied item.
+    const readBack = mocks.tx.transaction.findMany.mock.calls[1][0];
+    expect(readBack.where).toEqual({ userId: "user-me", id: { in: [id2] } });
+    expect(mocks.tx.recurringTransaction.findMany.mock.calls[1][0].where.id).toEqual({ in: [R2] });
+  });
+
+  it("the user's own existing rows are not squatted (the item still applies)", async () => {
+    existing([{ id: ids[0], userId: "user-me" }]);
+    const body = await (await POST(req({ today: "2026-11-30" }))).json();
+    expect(body.skipped).toEqual([]);
+    expect(mocks.tx.recurringTransaction.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs the item id and a count only, never the occurrence ids or the other account", async () => {
+    existing([
+      { id: ids[0], userId: "user-other" },
+      { id: ids[1], userId: "user-other" },
+    ]);
+    await POST(req({ today: "2026-11-30" }));
+    const calls = vi.mocked(console.error).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toEqual({ item: RID, count: 2 });
+    const logged = calls.flat().map((a) => JSON.stringify(a)).join(" ");
+    for (const id of ids) expect(logged).not.toContain(id);
+    expect(logged).not.toContain("user-other");
+  });
+
+  it("does not leak the squat in the response beyond the item id", async () => {
+    existing([{ id: ids[0], userId: "user-other" }]);
+    const text = JSON.stringify(await (await POST(req({ today: "2026-11-30" }))).json());
+    expect(text).not.toContain("user-other");
+    expect(text).not.toContain("another account");
+    for (const id of ids) expect(text).not.toContain(id);
+  });
+
+  it("forceId on a squatted occurrence is skipped too", async () => {
+    existing([{ id: ids[0], userId: "user-other" }]);
+    const res = await POST(req({ today: "2026-11-30", forceId: RID }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).skipped).toEqual([RID]);
+    expect(mocks.tx.recurringTransaction.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.transaction.createMany).not.toHaveBeenCalled();
+  });
+
+  it("makes no lookup when nothing is due", async () => {
+    mocks.tx.recurringTransaction.findMany.mockResolvedValue([item({ nextDueDate: "2026-12-15" })]);
+    await POST(req({ today: "2026-11-30" }));
+    expect(mocks.tx.transaction.findMany).not.toHaveBeenCalled();
+  });
+
+  describe("defensive post-insert mismatch (taken after the up-front check)", () => {
+    it("a short insert whose missing id is not the user's own row still aborts with a generic 500", async () => {
+      mocks.tx.transaction.createMany.mockResolvedValue({ count: 2 });
+      mocks.tx.transaction.findMany
+        .mockResolvedValueOnce([]) // up-front check: nothing taken yet
+        .mockResolvedValueOnce([{ id: ids[0] }, { id: ids[1] }]); // own rows: the third is gone
+      const res = await POST(req({ today: "2026-11-30" }));
+      expect(res.status).toBe(500);
+      const text = JSON.stringify(await res.json());
+      expect(text).not.toContain("another account");
+      expect(text).not.toContain(ids[2]);
+      const logged = vi.mocked(console.error).mock.calls.flat().map((a) => JSON.stringify(a)).join(" ");
+      expect(logged).toContain("rolling back");
+      expect(logged).toContain(RID);
+      for (const id of ids) expect(logged).not.toContain(id);
+    });
+
+    it("the rejection is an OccurrenceIdTakenError surfacing from the transaction callback", async () => {
+      mocks.tx.transaction.createMany.mockResolvedValue({ count: 0 });
+      mocks.tx.transaction.findMany.mockResolvedValue([]);
+      let thrown: unknown;
+      mocks.prisma.$transaction.mockImplementation(async (fn: (t: typeof mocks.tx) => unknown) => {
+        try {
+          return await fn(mocks.tx);
+        } catch (e) {
+          thrown = e;
+          throw e;
+        }
+      });
+      await POST(req({ today: "2026-11-30" }));
+      expect((thrown as Error).name).toBe("OccurrenceIdTakenError");
+    });
   });
 });
 

@@ -18,7 +18,12 @@ vi.mock("@/lib/api", () => ({ api: m.api }));
 
 import { useStore } from "@/store";
 import { flushMutations, hasPendingMutation, resetMutationState } from "@/store/mutate";
-import { mergeAppliedRecurring, mergeAppliedTransactions } from "@/store/recurring-merge";
+import {
+  mergeAppliedRecurring,
+  mergeAppliedTransactions,
+  mergeDueDates,
+  resetDeferredDue,
+} from "@/store/recurring-merge";
 import { resetToastBus } from "@/lib/toast-bus";
 import type { RecurringTransaction, Transaction } from "@/types";
 
@@ -94,6 +99,36 @@ describe("mergeAppliedRecurring (pure)", () => {
   });
 });
 
+describe("mergeAppliedRecurring onSkip and mergeDueDates (pure)", () => {
+  it("reports each merge skipped for a pending row with the server date, and nothing else", () => {
+    const local = [rec("r1"), rec("r2"), rec("r3", { nextDueDate: "2026-12-15" })];
+    const skipped: [string, string][] = [];
+    mergeAppliedRecurring(
+      local,
+      [
+        rec("r1", { nextDueDate: "2026-12-15" }),
+        rec("r2", { nextDueDate: "2026-12-15" }),
+        rec("r3", { nextDueDate: "2026-12-15" }), // unchanged: not a skip
+        rec("ghost", { nextDueDate: "2026-12-15" }), // unknown: not a skip
+      ],
+      () => true,
+      (id, due) => skipped.push([id, due])
+    );
+    expect(skipped).toEqual([
+      ["r1", "2026-12-15"],
+      ["r2", "2026-12-15"],
+    ]);
+  });
+
+  it("mergeDueDates sets only the named rows, and keeps the list when nothing changes", () => {
+    const local = [rec("r1"), rec("r2")];
+    const out = mergeDueDates(local, new Map([["r2", "2026-12-15"]]), never);
+    expect(out[0]).toBe(local[0]);
+    expect(out[1].nextDueDate).toBe("2026-12-15");
+    expect(mergeDueDates(local, new Map([["r2", "2026-11-15"]]), never)).toBe(local);
+  });
+});
+
 describe("mergeAppliedTransactions (pure)", () => {
   it("never overwrites an existing local transaction", () => {
     const local = [tx("t1", { title: "Edited", amount: 99 })];
@@ -125,6 +160,7 @@ describe("applyRecurringResult (store + mutate engine)", () => {
       fn.mockReset().mockResolvedValue({});
     }
     resetMutationState();
+    resetDeferredDue();
     resetToastBus();
     vi.spyOn(console, "error").mockImplementation(() => {});
     useStore.setState({ transactions: [], recurringTransactions: [] });
@@ -172,7 +208,7 @@ describe("applyRecurringResult (store + mutate engine)", () => {
     expect(store().recurringTransactions[0]).toMatchObject({ amount: 20000, title: "New rent", nextDueDate: "2026-12-15" });
   });
 
-  it("a failed in-flight edit still rolls back to the right value after a skipped merge", async () => {
+  it("a failed in-flight edit rolls back its own field; the skipped due date still merges afterwards", async () => {
     useStore.setState({ recurringTransactions: [rec("r1")] });
     const gate = hold();
     api.recurring.update.mockReturnValue(gate.p.then(() => Promise.reject(Object.assign(new Error("x"), { status: 500 }))));
@@ -180,7 +216,7 @@ describe("applyRecurringResult (store + mutate engine)", () => {
     store().applyRecurringResult({ transactions: [], recurring: [rec("r1", { nextDueDate: "2026-12-15" })] });
     gate.release();
     await flushMutations();
-    expect(store().recurringTransactions[0]).toMatchObject({ amount: 15000, nextDueDate: "2026-11-15" });
+    expect(store().recurringTransactions[0]).toMatchObject({ amount: 15000, nextDueDate: "2026-12-15" });
   });
 
   it("does not bring back a recurring item whose delete is in flight", async () => {
@@ -217,5 +253,158 @@ describe("applyRecurringResult (store + mutate engine)", () => {
     expect(store().transactions).toEqual([]);
     gate.release();
     await flushMutations();
+  });
+});
+
+describe("skipped nextDueDate merge is reconciled when the row settles (store + mutate engine)", () => {
+  beforeEach(() => {
+    for (const fn of [api.recurring.update, api.recurring.delete]) fn.mockReset().mockResolvedValue({});
+    resetMutationState();
+    resetDeferredDue();
+    resetToastBus();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    useStore.setState({ transactions: [], recurringTransactions: [rec("r1"), rec("r2")] });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const hold = () => {
+    let release!: () => void;
+    let fail!: () => void;
+    const p = new Promise((resolve, reject) => {
+      release = () => resolve({});
+      fail = () => reject(Object.assign(new Error("x"), { status: 500 }));
+    });
+    return { p, release, fail };
+  };
+  const reply = (id: string, due: string) => ({ transactions: [], recurring: [rec(id, { nextDueDate: due })] });
+  const due = (id: string) => store().recurringTransactions.find((r) => r.id === id)?.nextDueDate;
+
+  it("applies the remembered due date as soon as the pending edit succeeds, with no second reply", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { title: "New rent" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    expect(due("r1")).toBe("2026-11-15");
+    g.release();
+    await flushMutations();
+    expect(store().recurringTransactions[0]).toMatchObject({ title: "New rent", nextDueDate: "2026-12-15" });
+  });
+
+  it("waits for every mutation queued on the row, not just the first", async () => {
+    const g1 = hold();
+    const g2 = hold();
+    api.recurring.update.mockReturnValueOnce(g1.p).mockReturnValueOnce(g2.p);
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    store().updateRecurring("r1", { notes: "B" });
+    g1.release();
+    await g1.p;
+    await Promise.resolve();
+    expect(due("r1")).toBe("2026-11-15");
+    g2.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2026-12-15");
+    expect(store().recurringTransactions[0]).toMatchObject({ title: "A", notes: "B" });
+  });
+
+  it("the user's edit of nextDueDate made after the skip wins", async () => {
+    const g1 = hold();
+    api.recurring.update.mockReturnValueOnce(g1.p).mockResolvedValue({});
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    store().updateRecurring("r1", { nextDueDate: "2027-03-01" });
+    g1.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2027-03-01");
+  });
+
+  it("the user's pending edit of nextDueDate at the time of the skip wins too", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { nextDueDate: "2027-03-01" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    g.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2027-03-01");
+  });
+
+  it("an edit of another field does not stop the merge", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { amount: 99 });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    store().updateRecurring("r1", { paused: true });
+    g.release();
+    await flushMutations();
+    expect(store().recurringTransactions[0]).toMatchObject({ amount: 99, paused: true, nextDueDate: "2026-12-15" });
+  });
+
+  it("a newer server date for the same row replaces the remembered one", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    store().applyRecurringResult(reply("r1", "2027-01-15"));
+    g.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2027-01-15");
+  });
+
+  it("only the busy row is deferred; the idle row merged immediately", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult({
+      transactions: [],
+      recurring: [rec("r1", { nextDueDate: "2026-12-15" }), rec("r2", { nextDueDate: "2026-12-15" })],
+    });
+    expect(due("r1")).toBe("2026-11-15");
+    expect(due("r2")).toBe("2026-12-15");
+    g.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2026-12-15");
+  });
+
+  it("a delete that succeeds leaves no row behind", async () => {
+    const g = hold();
+    api.recurring.delete.mockReturnValue(g.p);
+    store().deleteRecurring("r1");
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    g.release();
+    await flushMutations();
+    expect(store().recurringTransactions.map((r) => r.id)).toEqual(["r2"]);
+  });
+
+  it("a delete that fails restores the row untouched (the reply skipped it as unknown, so nothing is remembered)", async () => {
+    const g = hold();
+    api.recurring.delete.mockReturnValue(g.p);
+    store().deleteRecurring("r1");
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    g.fail();
+    await flushMutations();
+    expect(store().recurringTransactions.map((r) => r.id)).toEqual(["r1", "r2"]);
+    expect(due("r1")).toBe("2026-11-15");
+  });
+
+  it("applies it once only: a later user edit of the date is not overwritten by a stale memory", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValueOnce(g.p).mockResolvedValue({});
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    g.release();
+    await flushMutations();
+    store().updateRecurring("r1", { nextDueDate: "2027-05-05" });
+    await flushMutations();
+    expect(due("r1")).toBe("2027-05-05");
+  });
+
+  it("nothing is remembered when the row is idle (plain merge)", async () => {
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    expect(due("r1")).toBe("2026-12-15");
+    store().updateRecurring("r1", { nextDueDate: "2027-05-05" });
+    await flushMutations();
+    expect(due("r1")).toBe("2027-05-05");
   });
 });
