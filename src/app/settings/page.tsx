@@ -18,7 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 export default function SettingsPage() {
   const {
     settings, setTheme, setCurrency, resetAll,
-    transactions, importTransactions, budgets, recurringTransactions,
+    transactions, importTransactions, budgets, recurringTransactions, savingsGoals,
     categories, addCategory, updateCategory, resetCategories, reassignCategoryAndDelete,
   } = useStore();
 
@@ -94,7 +94,7 @@ export default function SettingsPage() {
     setCatModal(false);
   };
 
-  const refs = { transactions, budgets, recurringTransactions };
+  const refs = { transactions, budgets, recurringTransactions, savingsGoals };
 
   // Delete a category: unused -> at once with Undo; in use or the last one -> a dialog first.
   const handleDeleteCategory = (cat: Category) => {
@@ -124,8 +124,8 @@ export default function SettingsPage() {
   const resetImpact = useMemo(() => {
     const defaultIds = new Set(DEFAULT_CATEGORIES.map((c) => c.id));
     const removed = new Set(categories.filter((c) => !defaultIds.has(c.id)).map((c) => c.id));
-    return { removedCount: removed.size, usage: countUsageOfAny({ transactions, budgets, recurringTransactions }, removed) };
-  }, [categories, transactions, budgets, recurringTransactions]);
+    return { removedCount: removed.size, usage: countUsageOfAny({ transactions, budgets, recurringTransactions, savingsGoals }, removed) };
+  }, [categories, transactions, budgets, recurringTransactions, savingsGoals]);
 
   return (
     <div className="space-y-6">

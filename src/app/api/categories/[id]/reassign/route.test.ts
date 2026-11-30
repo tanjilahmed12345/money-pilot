@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
     budget: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
     transaction: { updateMany: vi.fn() },
     recurringTransaction: { updateMany: vi.fn() },
+    savingsGoal: { updateMany: vi.fn() },
   };
   return {
     requireAuth: vi.fn(),
@@ -44,6 +45,7 @@ beforeEach(() => {
   ]);
   mocks.tx.transaction.updateMany.mockResolvedValue({ count: 12 });
   mocks.tx.recurringTransaction.updateMany.mockResolvedValue({ count: 2 });
+  mocks.tx.savingsGoal.updateMany.mockResolvedValue({ count: 1 });
   mocks.tx.budget.deleteMany.mockResolvedValue({ count: 1 });
   mocks.tx.budget.updateMany.mockResolvedValue({ count: 1 });
   mocks.tx.category.delete.mockResolvedValue({});
@@ -60,7 +62,7 @@ describe("POST /api/categories/:id/reassign", () => {
   it("moves rows, resolves budget collisions and deletes the category in ONE transaction, scoped by user", async () => {
     const res = await POST(req({ toId: "cat-others" }), params("cat-pets"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ transactions: 12, recurring: 2, budgetsMoved: 1, budgetsDropped: 1 });
+    expect(await res.json()).toEqual({ transactions: 12, recurring: 2, goals: 1, budgetsMoved: 1, budgetsDropped: 1 });
     expect(mocks.prisma.$transaction).toHaveBeenCalledTimes(1);
 
     expect(mocks.tx.category.findMany).toHaveBeenCalledWith({
@@ -72,6 +74,10 @@ describe("POST /api/categories/:id/reassign", () => {
       data: { category: "cat-others" },
     });
     expect(mocks.tx.recurringTransaction.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-me", category: "cat-pets" },
+      data: { category: "cat-others" },
+    });
+    expect(mocks.tx.savingsGoal.updateMany).toHaveBeenCalledWith({
       where: { userId: "user-me", category: "cat-pets" },
       data: { category: "cat-others" },
     });
@@ -91,6 +97,14 @@ describe("POST /api/categories/:id/reassign", () => {
     const res = await POST(req({ toId: "cat-theirs" }), params("cat-pets"));
     expect(res.status).toBe(404);
     expect(mocks.tx.transaction.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.savingsGoal.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.category.delete).not.toHaveBeenCalled();
+  });
+
+  it("a failing goal update fails the whole request (500) and the category is not deleted", async () => {
+    mocks.tx.savingsGoal.updateMany.mockRejectedValue(new Error("boom"));
+    const res = await POST(req({ toId: "cat-others" }), params("cat-pets"));
+    expect(res.status).toBe(500);
     expect(mocks.tx.category.delete).not.toHaveBeenCalled();
   });
 

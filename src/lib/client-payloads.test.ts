@@ -396,6 +396,27 @@ describe("client payloads: categories", () => {
     }
   });
 
+  it("the store's move-and-delete with a linked savings goal sends ONE reassign request with only { toId } (T39)", async () => {
+    const custom = { id: "cat-pets", name: "Pets", color: "#ff0000", icon: "P" };
+    useStore.setState({
+      categories: [...DEFAULT_CATEGORIES, custom],
+      savingsGoals: [
+        { id: "3b241101-e2bb-4255-8caf-4136c566a901", name: "Trip", targetAmount: 1000, savedAmount: 0, color: "#3b82f6", icon: "T", deadline: "2026-12-31", category: custom.id },
+      ],
+    });
+    expect(store().reassignCategoryAndDelete(custom.id, "cat-others")).toBe(true);
+    expect(store().savingsGoals[0].category).toBe("cat-others");
+    const sent = await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe("/api/categories/cat-pets/reassign");
+    expect(sent[0].body).toEqual({ toId: "cat-others" });
+    // The mocked database holds no categories, so the route answers 404 (never 400) and the
+    // optimistic change, goal link included, is rolled back.
+    expect(sent[0].status).toBe(404);
+    expect(store().savingsGoals[0].category).toBe(custom.id);
+    expect(store().categories.some((c) => c.id === custom.id)).toBe(true);
+  });
+
   it("every DEFAULT_CATEGORIES colour/icon is accepted", async () => {
     for (const c of DEFAULT_CATEGORIES) {
       const r = await dispatch(`/api/categories/${c.id}`, {

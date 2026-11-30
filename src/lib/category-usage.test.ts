@@ -15,6 +15,7 @@ const refs = (over: Partial<Parameters<typeof countCategoryUsage>[0]> = {}) => (
   transactions: [],
   budgets: [],
   recurringTransactions: [],
+  savingsGoals: [],
   ...over,
 });
 
@@ -25,10 +26,17 @@ describe("countCategoryUsage", () => {
         transactions: [{ category: "a" }, { category: "a" }, { category: "b" }],
         budgets: [{ category: "a" }, { category: "overall" }],
         recurringTransactions: [{ category: "a" }, { category: "b" }],
+        savingsGoals: [{ category: "a" }, { category: "b" }, { category: null }, {}],
       }),
       "a"
     );
-    expect(u).toEqual({ transactions: 2, budgets: 1, recurring: 1, total: 4 });
+    expect(u).toEqual({ transactions: 2, budgets: 1, recurring: 1, goals: 1, total: 5 });
+  });
+
+  it("a category used only by a savings goal counts as in use", () => {
+    expect(countCategoryUsage(refs({ savingsGoals: [{ category: "a" }] }), "a")).toEqual({
+      transactions: 0, budgets: 0, recurring: 0, goals: 1, total: 1,
+    });
   });
 
   it("is zero when nothing references it", () => {
@@ -42,16 +50,32 @@ describe("countCategoryUsage", () => {
     );
     expect(u.transactions).toBe(2);
   });
+
+  it("counts goals across several categories", () => {
+    const u = countUsageOfAny(refs({ savingsGoals: [{ category: "a" }, { category: "c" }, { category: "z" }] }), new Set(["a", "c"]));
+    expect(u.goals).toBe(2);
+  });
 });
 
 describe("describeUsage", () => {
   it("pluralises and joins", () => {
-    expect(describeUsage({ transactions: 12, budgets: 1, recurring: 2, total: 15 })).toBe(
-      "12 transactions, 1 budget and 2 recurring items"
-    );
-    expect(describeUsage({ transactions: 1, budgets: 0, recurring: 0, total: 1 })).toBe("1 transaction");
-    expect(describeUsage({ transactions: 0, budgets: 0, recurring: 1, total: 1 })).toBe("1 recurring item");
-    expect(describeUsage({ transactions: 3, budgets: 0, recurring: 1, total: 4 })).toBe("3 transactions and 1 recurring item");
+    const u = (transactions: number, budgets: number, recurring: number, goals = 0) => ({
+      transactions, budgets, recurring, goals, total: transactions + budgets + recurring + goals,
+    });
+    expect(describeUsage(u(12, 1, 2))).toBe("12 transactions, 1 budget and 2 recurring items");
+    expect(describeUsage(u(1, 0, 0))).toBe("1 transaction");
+    expect(describeUsage(u(0, 0, 1))).toBe("1 recurring item");
+    expect(describeUsage(u(3, 0, 1))).toBe("3 transactions and 1 recurring item");
+  });
+
+  it("names savings goals", () => {
+    const u = (transactions: number, budgets: number, recurring: number, goals: number) => ({
+      transactions, budgets, recurring, goals, total: transactions + budgets + recurring + goals,
+    });
+    expect(describeUsage(u(12, 1, 2, 1))).toBe("12 transactions, 1 budget, 2 recurring items and 1 goal");
+    expect(describeUsage(u(2, 0, 0, 1))).toBe("2 transactions and 1 goal");
+    expect(describeUsage(u(0, 0, 0, 1))).toBe("1 goal");
+    expect(describeUsage(u(0, 0, 0, 3))).toBe("3 goals");
   });
 });
 
@@ -90,6 +114,11 @@ describe("decideCategoryDelete (category guard)", () => {
   it("requires a decision when anything references it, with the count and the Others target", () => {
     const d = decideCategoryDelete(cats, refs({ budgets: [{ category: "a" }], recurringTransactions: [{ category: "a" }] }), "a");
     expect(d).toMatchObject({ action: "reassign", usage: { budgets: 1, recurring: 1, total: 2 }, target: { id: "o" } });
+  });
+
+  it("a single savings-goal reference is enough to guard, and is counted", () => {
+    const d = decideCategoryDelete(cats, refs({ savingsGoals: [{ category: "a" }] }), "a");
+    expect(d).toMatchObject({ action: "reassign", usage: { goals: 1, total: 1 }, target: { id: "o" } });
   });
 
   it("a single budget reference is enough to guard", () => {

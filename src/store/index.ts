@@ -172,8 +172,8 @@ interface UndoSlice {
    */
   restoreDeleted: (payload: UndoPayload) => void;
   /**
-   * "Move them to <target> and delete" (T30): moves every transaction, recurring item and budget
-   * of `fromId` to `toId` and deletes `fromId` as ONE optimistic mutation and ONE request. Returns
+   * "Move them to <target> and delete" (T30): moves every transaction, recurring item, savings goal and
+   * budget of `fromId` to `toId` and deletes `fromId` as ONE optimistic mutation and ONE request. Returns
    * false (and changes nothing) when either category is missing or they are the same.
    */
   reassignCategoryAndDelete: (fromId: string, toId: string) => boolean;
@@ -562,6 +562,7 @@ export const useStore = create<Store>()(
         keys: [add.rk],
         rows: [add.rk],
         creates: add.rk,
+        restores: add.rk,
         apply: () => insertAt(slice, row, index),
         rollback: add.rollback,
         remote: tolerateConflict(remote),
@@ -588,6 +589,8 @@ export const useStore = create<Store>()(
           keys: [lb.rk, tx.rk],
           rows: [lb.rk, tx.rk],
           creates: [lb.rk, tx.rk],
+          // An Undo (tolerateConflict) re-creates rows a failed delete may still have on the server.
+          restores: opts.tolerateConflict ? [lb.rk, tx.rk] : undefined,
           apply: () => {
             if (opts.index === undefined) lb.apply();
             else insertAt("lendBorrowTransactions", item as unknown as AnyRow, opts.index);
@@ -1217,7 +1220,7 @@ export const useStore = create<Store>()(
       const st = get();
       if (fromId === toId) return false;
       if (!st.categories.some((c) => c.id === fromId) || !st.categories.some((c) => c.id === toId)) return false;
-      const slices = ["transactions", "recurringTransactions", "budgets"] as const;
+      const slices = ["transactions", "recurringTransactions", "savingsGoals", "budgets"] as const;
       mutate(() => {
         const removal = rowRemoval("categories", fromId);
         const before = Object.fromEntries(slices.map((s) => [s, [...rows(s)]])) as Record<
@@ -1233,6 +1236,7 @@ export const useStore = create<Store>()(
           ...before.recurringTransactions
             .filter((r) => r.category === fromId)
             .map((r) => rowKey("recurringTransactions", idOf("recurringTransactions", r))),
+          ...before.savingsGoals.filter((r) => r.category === fromId).map((r) => rowKey("savingsGoals", idOf("savingsGoals", r))),
           ...[...moving, ...dropping].map((id) => rowKey("budgets", id)),
         ];
         const recategorise = (list: AnyRow[]) =>
@@ -1246,6 +1250,7 @@ export const useStore = create<Store>()(
           apply: () => {
             putRows("transactions", recategorise(rows("transactions")));
             putRows("recurringTransactions", recategorise(rows("recurringTransactions")));
+            putRows("savingsGoals", recategorise(rows("savingsGoals")));
             putRows(
               "budgets",
               rows("budgets")

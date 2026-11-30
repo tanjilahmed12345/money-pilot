@@ -2,15 +2,17 @@
  * Category-in-use guard (T30). Pure: counts what references a category and plans the "move to
  * another category and delete" change, so the UI, the store and the tests share one rule.
  *
- * Transactions, recurring items and budgets reference a category by id (a plain string, no
- * foreign key), so deleting a used category would leave them pointing at nothing.
+ * Transactions (lend/borrow-paired ones included: they are regular transactions), recurring items,
+ * budgets and savings goals reference a category by id (a plain string, no foreign key), so
+ * deleting a used category would leave them pointing at nothing.
  */
-import type { Budget, Category, RecurringTransaction, Transaction } from "@/types";
+import type { Budget, Category, RecurringTransaction, SavingsGoal, Transaction } from "@/types";
 
 export interface CategoryUsage {
   transactions: number;
   budgets: number;
   recurring: number;
+  goals: number;
   total: number;
 }
 
@@ -18,9 +20,11 @@ export interface CategoryRefs {
   transactions: readonly Pick<Transaction, "category">[];
   budgets: readonly Pick<Budget, "category">[];
   recurringTransactions: readonly Pick<RecurringTransaction, "category">[];
+  /** Savings goals link a category through `goal.category` (null or absent = unlinked). */
+  savingsGoals: readonly Pick<SavingsGoal, "category">[];
 }
 
-/** How many transactions, budgets and recurring items reference `categoryId`. */
+/** How many transactions, budgets, recurring items and savings goals reference `categoryId`. */
 export function countCategoryUsage(refs: CategoryRefs, categoryId: string): CategoryUsage {
   return countUsageOfAny(refs, new Set([categoryId]));
 }
@@ -30,18 +34,21 @@ export function countUsageOfAny(refs: CategoryRefs, categoryIds: ReadonlySet<str
   let transactions = 0;
   let budgets = 0;
   let recurring = 0;
+  let goals = 0;
   for (const t of refs.transactions) if (categoryIds.has(t.category)) transactions++;
   for (const b of refs.budgets) if (categoryIds.has(b.category)) budgets++;
   for (const r of refs.recurringTransactions) if (categoryIds.has(r.category)) recurring++;
-  return { transactions, budgets, recurring, total: transactions + budgets + recurring };
+  for (const g of refs.savingsGoals) if (g.category != null && categoryIds.has(g.category)) goals++;
+  return { transactions, budgets, recurring, goals, total: transactions + budgets + recurring + goals };
 }
 
-/** Plain-English summary, e.g. "12 transactions, 1 budget and 2 recurring items". */
+/** Plain-English summary, e.g. "12 transactions, 1 budget, 2 recurring items and 1 goal". */
 export function describeUsage(u: CategoryUsage): string {
   const parts: string[] = [];
   if (u.transactions > 0) parts.push(`${u.transactions} transaction${u.transactions === 1 ? "" : "s"}`);
   if (u.budgets > 0) parts.push(`${u.budgets} budget${u.budgets === 1 ? "" : "s"}`);
   if (u.recurring > 0) parts.push(`${u.recurring} recurring item${u.recurring === 1 ? "" : "s"}`);
+  if (u.goals > 0) parts.push(`${u.goals} goal${u.goals === 1 ? "" : "s"}`);
   if (parts.length <= 1) return parts[0] ?? "nothing";
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }

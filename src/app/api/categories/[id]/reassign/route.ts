@@ -8,7 +8,7 @@ import { planBudgetReassign } from "@/lib/category-usage";
 type Params = { params: Promise<{ id: string }> };
 
 // POST /api/categories/:id/reassign — "Move them to <other category> and delete".
-// In ONE database transaction: every transaction, recurring item and budget of :id moves to
+// In ONE database transaction: every transaction, recurring item, savings goal and budget of :id moves to
 // `toId`, then :id is deleted. Both categories must belong to the signed-in user (404 otherwise);
 // everything is scoped by session.userId. A budget whose month the target already budgets is
 // dropped (budgets are unique per category+month and the target's own wins).
@@ -47,6 +47,10 @@ export async function POST(req: NextRequest, { params }: Params) {
         where: { userId, category: id },
         data: { category: toId },
       });
+      const goals = await tx.savingsGoal.updateMany({
+        where: { userId, category: id },
+        data: { category: toId },
+      });
       const dropped = await tx.budget.deleteMany({ where: { userId, id: { in: plan.dropBudgetIds } } });
       const moved = await tx.budget.updateMany({
         where: { userId, id: { in: plan.moveBudgetIds } },
@@ -57,6 +61,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       return {
         transactions: transactions.count,
         recurring: recurring.count,
+        goals: goals.count,
         budgetsMoved: moved.count,
         budgetsDropped: dropped.count,
       };

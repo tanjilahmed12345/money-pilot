@@ -39,7 +39,13 @@
  * or 5xx. After a network error or timeout the server may have applied the change, so a blind
  * re-send could double it; the message says to check instead.
  * A Retry click is skipped (with "Newer changes were kept.") when a newer mutation touched the
- * same row or field since the failed one, so Retry can never overwrite newer work.
+ * same field since the failed one, or when an Undo (a restore of the same row) was queued after a
+ * failed delete, so Retry can never overwrite newer work.
+ *
+ * ## Delete, then Undo
+ * A mutation that re-creates a deleted row names it in `restores`. If the delete it undoes then
+ * fails, the row is already back on screen, so the delete's "Couldn't save — delete … Retry?"
+ * toast is not shown (the failure is still logged); its rollback is a no-op.
  *
  * ## Robustness
  * Hooks (`onSuccess`, `rollback`, `cleanup`) run inside try/catch and chain waits swallow
@@ -83,6 +89,11 @@ export interface MutationSpec {
    * keys. More than one for an atomic write that creates several rows (lend/borrow + its pair).
    */
   creates?: string | string[];
+  /**
+   * Row key(s) this mutation re-creates after a delete (Undo). A delete of the same key that
+   * started earlier no longer reports its failure, and its Retry is skipped.
+   */
+  restores?: string | string[];
   /** Optimistic change; synchronous. */
   apply(): void;
   /** Row-level undo (runs after `cells` are restored). */
@@ -111,6 +122,8 @@ const failedCreates = new Map<string, number>();
 /** Last mutation seq that touched a row or cell. Kept after idle (Retry checks it); capped. */
 const lastTouch = new Map<string, number>();
 const MAX_TOUCH_ENTRIES = 20_000;
+/** Row key -> seq of the latest restore (Undo) queued for it. Kept after idle like `lastTouch`. */
+const restoredAt = new Map<string, number>();
 /** One-shot callbacks waiting for an entity key to have nothing queued or in flight. */
 const idleWaiters = new Map<string, (() => void)[]>();
 /** Rows deleted optimistically and not yet confirmed; lets late edits and rollbacks find them. */
@@ -124,6 +137,19 @@ function noteTouch(key: string, seq: number) {
     if (oldest !== undefined) lastTouch.delete(oldest);
   }
 }
+
+function noteRestore(key: string, seq: number) {
+  restoredAt.delete(key);
+  restoredAt.set(key, seq);
+  if (restoredAt.size > MAX_TOUCH_ENTRIES) {
+    const oldest = restoredAt.keys().next().value;
+    if (oldest !== undefined) restoredAt.delete(oldest);
+  }
+}
+
+/** True if a restore of one of `keys` was queued after mutation `seq` started. */
+const restoredSince = (keys: readonly string[], seq: number) =>
+  keys.some((k) => (restoredAt.get(k) ?? 0) > seq);
 
 /**
  * Server-assigned ids that differ from the client-generated ones (budgets: the server keeps the
@@ -216,6 +242,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
   const touchKeys = [...(spec.rows ?? []), ...cells.map((c) => c.id)];
   for (const row of spec.rows ?? []) touched.set(row, seq);
   for (const k of touchKeys) noteTouch(k, seq);
+  for (const k of [spec.restores ?? []].flat()) noteRestore(k, seq);
 
   spec.apply();
 
@@ -300,8 +327,15 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
 
     const status = errorStatus(failure);
     console.error("[mutate] write failed", { action: spec.action, status });
+    // The user pressed Undo on this delete: the row is back, so there is nothing left to report.
+    if (restoredSince(keys, seq)) return;
     const { message, retry } = messageFor(spec.action, status, spec.idempotent !== false);
     const retryNow = () => {
+      // Undo was pressed after this (delete) failed: re-sending it would delete the restored row.
+      if (restoredSince(keys, seq)) {
+        emitToast({ message: "Newer changes were kept.", type: "info" });
+        return;
+      }
       // Field updates: never re-apply over something newer.
       if (cells.length > 0 && touchKeys.some((k) => (lastTouch.get(k) ?? 0) > seq)) {
         emitToast({ message: "Newer changes were kept.", type: "info" });
@@ -390,6 +424,7 @@ export function resetMutationState(): void {
   touched.clear();
   failedCreates.clear();
   lastTouch.clear();
+  restoredAt.clear();
   tombstones.clear();
   idAliases.clear();
   idleWaiters.clear();

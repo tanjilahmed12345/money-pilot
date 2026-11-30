@@ -141,9 +141,9 @@ export const api = {
       request(`/categories/${id}`, { method: "DELETE" }),
     reset: () =>
       request<Category[]>("/categories/reset", { method: "POST" }),
-    /** Moves every transaction, budget and recurring item of `id` to `toId`, then deletes `id` (atomic). */
+    /** Moves every transaction, budget, recurring item and savings goal of `id` to `toId`, then deletes `id` (atomic). */
     reassign: (id: string, toId: string) =>
-      request<{ transactions: number; recurring: number; budgetsMoved: number; budgetsDropped: number }>(
+      request<{ transactions: number; recurring: number; goals: number; budgetsMoved: number; budgetsDropped: number }>(
         `/categories/${id}/reassign`,
         { method: "POST", body: JSON.stringify({ toId }) }
       ),
