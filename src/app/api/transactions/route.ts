@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
+import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { transactionCreateSchema } from "@/lib/validation";
 
 // GET /api/transactions
 export async function GET() {
@@ -19,11 +21,17 @@ export async function POST(req: NextRequest) {
   const [session, err] = await requireAuth();
   if (err) return err;
 
-  const body = await req.json();
-  const transaction = await prisma.transaction.create({
-    data: { ...body, userId: session.userId },
-  });
-  return NextResponse.json(transaction, { status: 201 });
+  const [body, bad] = await parseJson(req, transactionCreateSchema);
+  if (bad) return bad;
+
+  try {
+    const transaction = await prisma.transaction.create({
+      data: { ...body, userId: session.userId },
+    });
+    return NextResponse.json(transaction, { status: 201 });
+  } catch (e) {
+    return handlePrismaError(e, "transactions.create");
+  }
 }
 
 // DELETE /api/transactions — clear all for this user

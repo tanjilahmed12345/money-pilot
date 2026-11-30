@@ -1,0 +1,335 @@
+/**
+ * Request-body schemas for every API route that accepts client input.
+ *
+ * Rules (T10):
+ * - Every schema is strict: unknown keys (userId, createdAt, updatedAt, ...) are rejected.
+ * - Create schemas accept an optional client-generated `id` (the Zustand store creates rows
+ *   optimistically with crypto.randomUUID() and later PATCHes/DELETEs by that id).
+ * - Update schemas never accept `id`; they are partial and must contain at least one field.
+ * - No zod defaults are used: a default would be re-applied by `.partial()` and silently
+ *   overwrite stored values on PATCH. Column defaults are left to Prisma/Postgres.
+ */
+import { z } from "zod";
+import {
+  AssetType,
+  Frequency,
+  LendBorrowType,
+  LiabilityType,
+  RecurringTag,
+  TransactionType,
+} from "@prisma/client";
+
+// ─── Limits ────────────────────────────────────────────────
+
+export const LIMITS = {
+  title: 200,
+  name: 200,
+  person: 200,
+  method: 100,
+  notes: 2000,
+  icon: 32,
+  merchant: 100,
+  categoryRef: 64,
+  aiText: 5000,
+  maxAmount: 1e12,
+  maxAggregate: 1e13,
+  importRows: 5000,
+  aiCategories: 100,
+  aiSpendingRows: 100,
+} as const;
+
+// ─── Primitives ────────────────────────────────────────────
+
+const text = (max: number, min = 1) => z.string().trim().min(min).max(max);
+
+/** Positive money amount: 0 < n <= 1e12. */
+const positiveAmount = z.number().gt(0).lte(LIMITS.maxAmount);
+/** Non-negative money amount: 0 <= n <= 1e12. */
+const nonNegativeAmount = z.number().gte(0).lte(LIMITS.maxAmount);
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True when `value` is a real calendar date in YYYY-MM-DD form (year 1900-2100). */
+export function isRealDate(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (y < 1900 || y > 2100) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+  );
+}
+
+const dateString = z.string().refine(isRealDate, "Must be a real date in YYYY-MM-DD format");
+
+/** Date that may also be an empty string (the goals form allows an empty deadline). */
+const dateOrEmpty = z.union([dateString, z.literal("")]);
+
+/** Optional DB column: a date, null, or "" (stored as null). */
+const nullableDate = z.union([dateString, z.literal("").transform(() => null), z.null()]);
+
+const monthString = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Must be in YYYY-MM format");
+
+const COLOR_RE = /^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|var\(--[a-z0-9-]{1,40}\))$/;
+const color = z.string().trim().regex(COLOR_RE, "Must be a hex color or a var(--token)");
+
+const icon = text(LIMITS.icon);
+
+/** Reference to a category (or "overall" for budgets). Lenient so legacy/deleted ids still pass. */
+const categoryRef = text(LIMITS.categoryRef);
+
+const uuid = z.string().uuid();
+
+/** Category ids: UUIDs from the store, or legacy `cat-*` default ids (T11 will change these). */
+const categoryId = z.string().regex(/^[a-z0-9-]{1,64}$/, "Invalid category id");
+
+const notes = z.string().trim().max(LIMITS.notes);
+
+const transactionType = z.enum(TransactionType);
+const frequency = z.enum(Frequency);
+const recurringTag = z.enum(RecurringTag);
+const assetType = z.enum(AssetType);
+const lendBorrowType = z.enum(LendBorrowType);
+
+/**
+ * The client's LiabilityType uses "other"; Prisma's client enum key is `other_liability`
+ * (`@map("other")`). Accept both and normalise to the Prisma value.
+ */
+const liabilityType = z
+  .enum(["loan", "credit_card", "mortgage", "other", LiabilityType.other_liability])
+  .transform((v): LiabilityType => (v === "other" ? LiabilityType.other_liability : v));
+
+/** Update schemas must change something. */
+const nonEmpty = (v: object) => Object.keys(v).length > 0;
+const NON_EMPTY_MSG = "At least one field is required";
+
+// ─── Transactions ──────────────────────────────────────────
+
+const transactionShape = {
+  title: text(LIMITS.title),
+  amount: positiveAmount,
+  type: transactionType,
+  category: categoryRef,
+  date: dateString,
+  notes: notes.optional(),
+};
+
+export const transactionCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...transactionShape,
+});
+
+export const transactionUpdateSchema = z
+  .strictObject(transactionShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Categories ────────────────────────────────────────────
+
+const categoryShape = {
+  name: text(LIMITS.name),
+  color,
+  icon,
+};
+
+export const categoryCreateSchema = z.strictObject({
+  id: categoryId.optional(),
+  ...categoryShape,
+});
+
+export const categoryUpdateSchema = z
+  .strictObject(categoryShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Budgets ───────────────────────────────────────────────
+
+/** POST /api/budgets is an upsert by (category, month); the client never sends an id. */
+export const budgetSetSchema = z.strictObject({
+  category: categoryRef,
+  amount: positiveAmount,
+  month: monthString,
+});
+
+// ─── Recurring ─────────────────────────────────────────────
+
+const recurringShape = {
+  title: text(LIMITS.title),
+  amount: positiveAmount,
+  type: transactionType,
+  category: categoryRef,
+  notes: notes.optional(),
+  frequency,
+  startDate: nullableDate.optional(),
+  nextDueDate: nullableDate.optional(),
+  paused: z.boolean().optional(),
+  tag: recurringTag.nullable().optional(),
+};
+
+export const recurringCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...recurringShape,
+});
+
+export const recurringUpdateSchema = z
+  .strictObject(recurringShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Savings goals ─────────────────────────────────────────
+
+const savingsGoalShape = {
+  name: text(LIMITS.name),
+  targetAmount: positiveAmount,
+  savedAmount: nonNegativeAmount,
+  color,
+  icon,
+  deadline: dateOrEmpty,
+  category: categoryRef.nullable().optional(),
+};
+
+// savedAmount is optional on create (column defaults to 0).
+export const savingsGoalCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...savingsGoalShape,
+  savedAmount: nonNegativeAmount.optional(),
+});
+
+export const savingsGoalUpdateSchema = z
+  .strictObject(savingsGoalShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Assets & liabilities ──────────────────────────────────
+
+// An account can legitimately be zeroed out, so amount may be 0 here.
+const assetShape = {
+  name: text(LIMITS.name),
+  amount: nonNegativeAmount,
+  type: assetType,
+  icon,
+};
+
+export const assetCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...assetShape,
+});
+
+export const assetUpdateSchema = z
+  .strictObject(assetShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+const liabilityShape = {
+  name: text(LIMITS.name),
+  amount: nonNegativeAmount,
+  type: liabilityType,
+  icon,
+};
+
+export const liabilityCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...liabilityShape,
+});
+
+export const liabilityUpdateSchema = z
+  .strictObject(liabilityShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Net worth snapshots ───────────────────────────────────
+
+export const netWorthSnapshotSchema = z.strictObject({
+  month: monthString,
+  assets: z.number().gte(0).lte(LIMITS.maxAggregate),
+  liabilities: z.number().gte(0).lte(LIMITS.maxAggregate),
+  netWorth: z.number().gte(-LIMITS.maxAggregate).lte(LIMITS.maxAggregate),
+});
+
+// ─── Lend & borrow ─────────────────────────────────────────
+
+const lendBorrowShape = {
+  person: text(LIMITS.person),
+  amount: positiveAmount,
+  type: lendBorrowType,
+  method: text(LIMITS.method),
+  date: dateString,
+  note: notes.optional(),
+};
+
+export const lendBorrowCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...lendBorrowShape,
+  method: lendBorrowShape.method.optional(),
+});
+
+export const lendBorrowUpdateSchema = z
+  .strictObject(lendBorrowShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Settings ──────────────────────────────────────────────
+
+export const THEMES = ["light", "dark", "system"] as const;
+export const CURRENCIES = ["৳", "$", "€"] as const;
+
+/** PATCH /api/settings: only these two columns are writable. */
+export const settingsUpdateSchema = z
+  .strictObject({
+    theme: z.enum(THEMES),
+    currency: z.enum(CURRENCIES),
+  })
+  .partial();
+
+// ─── Merchant map ──────────────────────────────────────────
+
+export const merchantMapSetSchema = z.strictObject({
+  merchant: text(LIMITS.merchant),
+  categoryId: categoryRef,
+});
+
+export const merchantMapDeleteSchema = z.strictObject({
+  merchant: text(LIMITS.merchant),
+});
+
+// ─── Bulk import ───────────────────────────────────────────
+
+export const transactionImportSchema = z
+  .array(transactionCreateSchema)
+  .max(LIMITS.importRows, `At most ${LIMITS.importRows} transactions per import`);
+
+// ─── AI routes ─────────────────────────────────────────────
+
+export const aiSummarySaveSchema = z.strictObject({
+  text: text(LIMITS.aiText),
+  generatedAt: z.iso.datetime(),
+  transactionCount: z.number().int().gte(0).lte(10_000_000),
+});
+
+export const categorizeMerchantSchema = z.strictObject({
+  merchant: text(LIMITS.merchant),
+  categories: z
+    .array(
+      z.strictObject({
+        id: categoryRef,
+        name: text(LIMITS.name),
+      })
+    )
+    .min(1)
+    .max(LIMITS.aiCategories),
+});
+
+const spendingRow = z.strictObject({
+  category: z.string().trim().max(LIMITS.name),
+  amount: z.number().gte(0).lte(LIMITS.maxAggregate),
+  count: z.number().int().gte(0).lte(1_000_000),
+});
+
+export const spendingSummarySchema = z.strictObject({
+  weeklySpending: z.array(spendingRow).max(LIMITS.aiSpendingRows),
+  priorWeekSpending: z.array(spendingRow).max(LIMITS.aiSpendingRows),
+  totalIncome: z.number().gte(0).lte(LIMITS.maxAggregate),
+  totalExpense: z.number().gte(0).lte(LIMITS.maxAggregate),
+  currency: z.enum(CURRENCIES),
+  period: text(100),
+});

@@ -62,10 +62,23 @@ export const api = {
     delete: (id: string) =>
       request(`/transactions/${id}`, { method: "DELETE" }),
     clear: () => request("/transactions", { method: "DELETE" }),
+    // The server rejects unknown keys. Rows may be raw DB rows (e.g. from an exported JSON
+    // file) carrying userId/createdAt/updatedAt, so send only the writable fields, and
+    // clamp free-text lengths to the server limits (CSV descriptions can be long).
     import: (transactions: Transaction[]) =>
       request<{ count: number }>("/transactions/import", {
         method: "POST",
-        body: JSON.stringify(transactions),
+        body: JSON.stringify(
+          transactions.map((t) => ({
+            id: t.id,
+            title: typeof t.title === "string" ? t.title.trim().slice(0, 200) : t.title,
+            amount: t.amount,
+            type: t.type,
+            category: t.category,
+            date: t.date,
+            notes: typeof t.notes === "string" ? t.notes.trim().slice(0, 2000) : t.notes,
+          }))
+        ),
       }),
   },
 
