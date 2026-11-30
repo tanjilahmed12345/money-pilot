@@ -7,6 +7,16 @@
 /** Check interval for a date change while the tab is open. */
 export const RERUN_CHECK_MS = 60_000;
 
+/**
+ * Result of one run of a job:
+ * - "done": finished for this period; the gate remembers it and resets the backoff.
+ * - "skip": nothing to do right now (no items yet, not hydrated) or more work remains but
+ *   nothing went wrong. No penalty: the failure count and backoff are untouched, the period is
+ *   not marked done, and the normal check cadence applies (next tick or visibilitychange).
+ * - "fail": an error. Counts toward the exponential backoff.
+ */
+export type RerunOutcome = "done" | "skip" | "fail";
+
 /** First wait after a failed run; doubles with every further consecutive failure. */
 export const RERUN_BACKOFF_BASE_MS = 60_000;
 /** Longest wait between attempts after repeated failures. */
@@ -61,11 +71,10 @@ export interface RerunWatcherOptions {
   /** Current period key, e.g. todayLocal() or currentMonthKey(). */
   currentKey: () => string;
   /**
-   * Do the work for the period. Resolve true when it is done for this period (the gate then
-   * remembers it); false when it was skipped or failed (it is tried again on the next check).
-   * A rejection counts as false.
+   * Do the work for the period; see `RerunOutcome`. A rejection (or a synchronous throw) counts
+   * as "fail".
    */
-  run: (key: string) => Promise<boolean>;
+  run: (key: string) => Promise<RerunOutcome>;
   intervalMs?: number;
   /** Defaults to `document` in the browser; null means no visibility listener. */
   visibility?: VisibilitySource | null;
@@ -78,7 +87,7 @@ export interface RerunWatcherOptions {
  * check runs the job only if the period changed since the last successful run, no run is in
  * flight and the backoff has elapsed.
  *
- * Backoff: after consecutive failed runs (false or rejection) the next attempt waits 1 m, 2 m,
+ * Backoff: after consecutive failed runs ("fail", a rejection or a throw; a "skip" is not one) the next attempt waits 1 m, 2 m,
  * 4 m ... capped at 10 m (`backoffMs`), so a down server or a persistent error is not hit every
  * minute. A success resets it, and so does a new period key. The wait lives in the gate and is
  * checked by every trigger, so a `visibilitychange` cannot bypass it. A one-shot timer fires
@@ -109,21 +118,22 @@ export function startRerunWatcher(opts: RerunWatcherOptions): () => void {
     }
     if (now() < gate.nextAttemptAt) return;
     gate.running = true;
-    let task: Promise<boolean>;
+    let task: Promise<RerunOutcome>;
     try {
       task = run(key);
     } catch {
-      task = Promise.resolve(false);
+      task = Promise.resolve("fail");
     }
     task
-      .catch(() => false)
-      .then((ok) => {
-        if (ok) {
+      .catch((): RerunOutcome => "fail")
+      .then((outcome) => {
+        if (outcome === "done") {
           gate.last = key;
           gate.failures = 0;
           gate.nextAttemptAt = 0;
           return;
         }
+        if (outcome === "skip") return;
         gate.failures += 1;
         gate.failKey = key;
         const wait = backoffMs(gate.failures);

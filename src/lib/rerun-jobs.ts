@@ -2,10 +2,11 @@
  * The bodies of the once-per-period jobs behind `useApplyRecurring` and
  * `useEnsureNetWorthSnapshot`, with their store/API/toast dependencies injected so the logic
  * (round loop, "finished" semantics, notification, early returns) is testable without React.
- * Each returns the `run` result `startRerunWatcher` expects: true when the job is done for the
- * period, false when it was skipped, failed or is unfinished (it is then retried with backoff).
+ * Each returns the `RerunOutcome` `startRerunWatcher` expects: "done" when the job is done for the
+ * period, "skip" when there was nothing to do (no penalty), "fail" on an error (backoff).
  */
 import type { RecurringApplyResult } from "@/lib/api";
+import type { RerunOutcome } from "@/lib/rerun-watcher";
 import type { NetWorthSnapshot } from "@/types";
 
 /** Rounds of catch-up per run (each round applies up to 24 occurrences per item). */
@@ -28,20 +29,24 @@ export interface RecurringRunDeps {
  * Ask the server to apply due recurring items, repeating while it reports truncated items (more
  * overdue occurrences than one call applies), at most `maxRounds` times.
  *
- * - Nothing to apply: false, no request.
- * - Finished = a round came back with nothing truncated. Hitting the round cap, or an error in
- *   any round, is unfinished (false), so the next attempt continues.
+ * - Nothing to apply (no items, or all paused): "skip", no request. Not a failure, so a user who
+ *   adds their first item is picked up at the next normal check.
+ * - A round that came back with nothing truncated: "done".
+ * - Hitting the round cap without an error: "skip" (more is due; the next check continues, no
+ *   backoff because nothing went wrong).
+ * - An error in any round: "fail" (backoff).
  * - Replies are merged as they arrive, so work done before an error is kept.
  * - `notify` runs once if anything was created, also when a later round failed.
  * - Items the server `skipped` (squatted occurrence id) are not truncated, so they do not make
  *   the run loop; they stay due and are reported only as a count in the log.
  */
-export async function runRecurringApply(deps: RecurringRunDeps): Promise<boolean> {
+export async function runRecurringApply(deps: RecurringRunDeps): Promise<RerunOutcome> {
   const { maxRounds = MAX_APPLY_ROUNDS } = deps;
-  if (deps.nothingToApply()) return false;
+  if (deps.nothingToApply()) return "skip";
   let total = 0;
   let firstTitle = "";
   let finished = false;
+  let failed = false;
   let skipped = 0;
   try {
     for (let round = 0; round < maxRounds; round++) {
@@ -56,11 +61,13 @@ export async function runRecurringApply(deps: RecurringRunDeps): Promise<boolean
       }
     }
   } catch (err) {
+    failed = true;
     console.error("[applyRecurring] Failed:", err instanceof Error ? err.message : err);
   }
   if (skipped > 0) console.warn("[applyRecurring] items skipped by the server:", skipped);
   if (total > 0) deps.notify(total, firstTitle);
-  return finished;
+  if (failed) return "fail";
+  return finished ? "done" : "skip";
 }
 
 export interface SnapshotEnsureDeps {
@@ -73,21 +80,21 @@ export interface SnapshotEnsureDeps {
 /**
  * Make sure `month` has a net-worth snapshot.
  *
- * - No assets and no liabilities (not hydrated, or a new user): false, no request.
- * - The store already has the month: true, no request.
- * - Otherwise ask the server (idempotent); merge the snapshot if one came back; true. A null
- *   snapshot still counts as done. A failure is logged and is false.
+ * - No assets and no liabilities (not hydrated, or a new user): "skip", no request, no backoff.
+ * - The store already has the month: "done", no request.
+ * - Otherwise ask the server (idempotent); merge the snapshot if one came back; "done". A null
+ *   snapshot still counts as done. A failure is logged and is "fail".
  */
-export async function runEnsureSnapshot(month: string, deps: SnapshotEnsureDeps): Promise<boolean> {
+export async function runEnsureSnapshot(month: string, deps: SnapshotEnsureDeps): Promise<RerunOutcome> {
   const state = deps.state();
-  if (state.assets.length === 0 && state.liabilities.length === 0) return false;
-  if (state.netWorthSnapshots.some((s) => s.month === month)) return true;
+  if (state.assets.length === 0 && state.liabilities.length === 0) return "skip";
+  if (state.netWorthSnapshots.some((s) => s.month === month)) return "done";
   try {
     const { snapshot } = await deps.ensure(month);
     if (snapshot) deps.merge(snapshot);
-    return true;
+    return "done";
   } catch (err) {
     console.error("[ensureNetWorthSnapshot] Failed:", err instanceof Error ? err.message : err);
-    return false;
+    return "fail";
   }
 }

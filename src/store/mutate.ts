@@ -375,8 +375,15 @@ export async function flushMutations(): Promise<void> {
   while (active.size > 0) await Promise.all([...active]);
 }
 
+const resetHooks: (() => void)[] = [];
+/** Register state kept outside this module that must be cleared together with `resetMutationState`. */
+export function onMutationStateReset(cb: () => void): void {
+  resetHooks.push(cb);
+}
+
 /** Test helper. */
 export function resetMutationState(): void {
+  for (const cb of resetHooks) safely("reset hook", cb);
   tails.clear();
   pending.clear();
   stacks.clear();

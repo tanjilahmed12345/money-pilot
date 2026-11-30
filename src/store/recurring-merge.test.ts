@@ -407,4 +407,52 @@ describe("skipped nextDueDate merge is reconciled when the row settles (store + 
     await flushMutations();
     expect(due("r1")).toBe("2027-05-05");
   });
+
+  const hydrationData = (r1Due: string) => ({
+    transactions: [],
+    categories: [],
+    budgets: [],
+    recurringTransactions: [rec("r1", { nextDueDate: r1Due })],
+    savingsGoals: [],
+    assets: [],
+    liabilities: [],
+    netWorthSnapshots: [],
+    merchantMap: {},
+    settings: null,
+    aiSummary: null,
+    lendBorrowTransactions: [],
+  });
+
+  it("hydrateFromDb drops a remembered merge: the server's rows replace the local ones", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    api.fetchAll.mockResolvedValue(hydrationData("2026-11-15"));
+    await store().hydrateFromDb();
+    expect(due("r1")).toBe("2026-11-15");
+    g.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2026-11-15"); // the stale 2026-12-15 was not applied
+  });
+
+  it("resetMutationState also drops remembered merges", async () => {
+    const g = hold();
+    api.recurring.update.mockReturnValue(g.p);
+    store().updateRecurring("r1", { title: "A" });
+    store().applyRecurringResult(reply("r1", "2026-12-15"));
+    resetMutationState();
+    g.release();
+    await g.p;
+    await new Promise((r) => setTimeout(r, 0));
+    // A fresh skip for the same row works from a clean slate (no stale entry, no stale waiter).
+    expect(due("r1")).toBe("2026-11-15");
+    const g2 = hold();
+    api.recurring.update.mockReturnValue(g2.p);
+    store().updateRecurring("r1", { title: "B" });
+    store().applyRecurringResult(reply("r1", "2027-01-15"));
+    g2.release();
+    await flushMutations();
+    expect(due("r1")).toBe("2027-01-15");
+  });
 });

@@ -1,6 +1,13 @@
 import type { RecurringTransaction, Transaction } from "@/types";
 import { upsertById } from "@/lib/upsert";
-import { hasPendingCell, hasPendingMutation, mutationClock, onIdle, touchedSince } from "@/store/mutate";
+import {
+  hasPendingCell,
+  hasPendingMutation,
+  mutationClock,
+  onIdle,
+  onMutationStateReset,
+  touchedSince,
+} from "@/store/mutate";
 
 /** "Is a local mutation queued or in flight on this entity key?" (`slice:id`). */
 export type PendingCheck = (key: string) => boolean;
@@ -97,7 +104,11 @@ export function deferDueMerge(id: string, nextDueDate: string, merge: (id: strin
   });
 }
 
-/** Drop remembered merges (tests, sign-out). */
+/**
+ * Drop remembered merges. Called when the store is replaced from the server (`hydrateFromDb`)
+ * and together with `resetMutationState`. (Sign-out reloads the page, which clears module state.)
+ */
 export function resetDeferredDue(): void {
   deferred.clear();
 }
+onMutationStateReset(resetDeferredDue);

@@ -6,6 +6,7 @@ import {
   createRerunGate,
   shouldRerun,
   startRerunWatcher,
+  type RerunOutcome,
   type VisibilitySource,
 } from "./rerun-watcher";
 
@@ -50,14 +51,14 @@ describe("startRerunWatcher", () => {
     vi.useRealTimers();
   });
 
-  const setup = (run: (key: string) => Promise<boolean>, doc = fakeDoc()) => {
+  const setup = (run: (key: string) => Promise<RerunOutcome>, doc = fakeDoc()) => {
     const gate = createRerunGate();
     const stop = startRerunWatcher({ gate, currentKey: () => day, run, visibility: doc });
     return { gate, stop, doc };
   };
 
   it("runs once at start and not again while the day is unchanged", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const { gate } = setup(run);
     await vi.advanceTimersByTimeAsync(RERUN_CHECK_MS * 5);
     expect(run).toHaveBeenCalledTimes(1);
@@ -66,7 +67,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("re-runs on the once-a-minute check after the day rolls over", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     setup(run);
     await vi.advanceTimersByTimeAsync(0);
     day = "2026-12-02";
@@ -76,7 +77,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("re-runs on visibilitychange to visible, not when it turns hidden", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const { doc } = setup(run);
     await vi.advanceTimersByTimeAsync(0);
     day = "2026-12-02";
@@ -89,7 +90,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("visibilitychange with an unchanged day does nothing", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const { doc } = setup(run);
     await vi.advanceTimersByTimeAsync(0);
     doc.fire("hidden");
@@ -99,7 +100,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("the timer does not run while the tab is hidden", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const { doc } = setup(run);
     await vi.advanceTimersByTimeAsync(0);
     doc.visibilityState = "hidden";
@@ -109,15 +110,15 @@ describe("startRerunWatcher", () => {
   });
 
   it("never starts a second run while one is in flight", async () => {
-    let finish!: (ok: boolean) => void;
-    const run = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
+    let finish!: (ok: RerunOutcome) => void;
+    const run = vi.fn(() => new Promise<RerunOutcome>((r) => (finish = r)));
     const { doc, gate } = setup(run);
     day = "2026-12-02";
     doc.fire("visible");
     await vi.advanceTimersByTimeAsync(RERUN_CHECK_MS * 3);
     expect(run).toHaveBeenCalledTimes(1);
     expect(gate.running).toBe(true);
-    finish(true);
+    finish("done");
     await vi.advanceTimersByTimeAsync(0);
     expect(gate.running).toBe(false);
     // The in-flight run was for the day it started on; the new day gets its own run next.
@@ -127,8 +128,8 @@ describe("startRerunWatcher", () => {
     expect(run).toHaveBeenLastCalledWith("2026-12-02");
   });
 
-  it("a failed or skipped run (false) is retried after the backoff, a rejection too", async () => {
-    const run = vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("boom")).mockResolvedValue(true);
+  it("a failed run is retried after the backoff, a rejection too", async () => {
+    const run = vi.fn().mockResolvedValueOnce("fail").mockRejectedValueOnce(new Error("boom")).mockResolvedValue("done");
     const { gate } = setup(run);
     await vi.advanceTimersByTimeAsync(0);
     expect(gate.last).toBeNull();
@@ -145,14 +146,14 @@ describe("startRerunWatcher", () => {
     const run = vi.fn(() => {
       throw new Error("sync");
     });
-    const { gate } = setup(run as unknown as (k: string) => Promise<boolean>);
+    const { gate } = setup(run as unknown as (k: string) => Promise<RerunOutcome>);
     await vi.advanceTimersByTimeAsync(0);
     expect(gate.running).toBe(false);
     expect(gate.last).toBeNull();
   });
 
   it("stop removes the listener and the timer", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const { stop, doc } = setup(run);
     await vi.advanceTimersByTimeAsync(0);
     expect(doc.count()).toBe(1);
@@ -167,7 +168,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("a shared gate survives a restart (strict mode) without a duplicate run", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const gate = createRerunGate();
     const doc = fakeDoc();
     const stop = startRerunWatcher({ gate, currentKey: () => day, run, visibility: doc });
@@ -178,7 +179,7 @@ describe("startRerunWatcher", () => {
   });
 
   it("works without a document (no listener, timer still runs)", async () => {
-    const run = vi.fn().mockResolvedValue(true);
+    const run = vi.fn().mockResolvedValue("done");
     const gate = createRerunGate();
     startRerunWatcher({ gate, currentKey: () => day, run, visibility: null });
     await vi.advanceTimersByTimeAsync(0);
@@ -213,12 +214,12 @@ describe("startRerunWatcher backoff", () => {
     vi.useRealTimers();
   });
 
-  const setup = (run: (key: string) => Promise<boolean>, doc = fakeDoc()) => {
+  const setup = (run: (key: string) => Promise<RerunOutcome>, doc = fakeDoc()) => {
     const gate = createRerunGate();
     const stop = startRerunWatcher({ gate, currentKey: () => day, run, visibility: doc });
     return { gate, stop, doc };
   };
-  const failing = () => vi.fn().mockResolvedValue(false);
+  const failing = () => vi.fn().mockResolvedValue("fail");
 
   it("waits 1, 2, 4, 8 then 10 minutes between consecutive failures", async () => {
     const run = failing();
@@ -287,14 +288,14 @@ describe("startRerunWatcher backoff", () => {
   });
 
   it("a success resets the backoff", async () => {
-    const run = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const run = vi.fn().mockResolvedValueOnce("fail").mockResolvedValueOnce("fail").mockResolvedValueOnce("done");
     const { gate } = setup(run);
     await vi.advanceTimersByTimeAsync(3 * MIN);
     expect(run).toHaveBeenCalledTimes(3);
     expect(gate).toMatchObject({ last: "2026-12-01", failures: 0, nextAttemptAt: 0 });
     // Next day fails once: back to the 1 minute step, not 4.
     day = "2026-12-02";
-    run.mockResolvedValue(false);
+    run.mockResolvedValue("fail");
     await vi.advanceTimersByTimeAsync(MIN); // tick picks up the new day
     expect(run).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(MIN);
@@ -376,5 +377,83 @@ describe("startRerunWatcher backoff", () => {
     t += MIN;
     await vi.advanceTimersByTimeAsync(MIN);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("startRerunWatcher skip outcome (no penalty)", () => {
+  let day = "2026-12-01";
+  const MIN = 60_000;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+    day = "2026-12-01";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const setup = (run: (key: string) => Promise<RerunOutcome>, doc = fakeDoc()) => {
+    const gate = createRerunGate();
+    const stop = startRerunWatcher({ gate, currentKey: () => day, run, visibility: doc });
+    return { gate, stop, doc };
+  };
+
+  it("a skip does not count as a failure, does not mark the period done and does not set a backoff", async () => {
+    const run = vi.fn().mockResolvedValue("skip");
+    const { gate } = setup(run);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(gate).toMatchObject({ last: null, failures: 0, nextAttemptAt: 0, running: false });
+    expect(vi.getTimerCount()).toBe(1); // the interval only, no retry timer
+  });
+
+  it("keeps the normal 60 s cadence while skipping, however long it goes on", async () => {
+    const run = vi.fn().mockResolvedValue("skip");
+    setup(run);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(run).toHaveBeenCalledTimes(11); // start + one per minute
+  });
+
+  it("picks the job up within a minute once there is something to do (first item added)", async () => {
+    const run = vi.fn().mockResolvedValueOnce("skip").mockResolvedValue("done");
+    const { gate } = setup(run);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(gate.last).toBe("2026-12-01");
+  });
+
+  it("a visibilitychange after a skip runs at once (nothing to bypass)", async () => {
+    const run = vi.fn().mockResolvedValueOnce("skip").mockResolvedValue("done");
+    const { doc } = setup(run);
+    await vi.advanceTimersByTimeAsync(0);
+    doc.fire("hidden");
+    doc.fire("visible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("a skip leaves an existing failure count and backoff untouched", async () => {
+    const run = vi.fn().mockResolvedValueOnce("fail").mockResolvedValue("skip");
+    const { gate } = setup(run);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gate.failures).toBe(1);
+    const until = gate.nextAttemptAt;
+    await vi.advanceTimersByTimeAsync(MIN - 1); // still waiting: nothing runs
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5 * MIN); // the wait is over; every check skips
+    expect(run.mock.calls.length).toBeGreaterThan(1);
+    expect(gate).toMatchObject({ last: null, failures: 1, nextAttemptAt: until });
+  });
+
+  it("a failure after skips starts the backoff at the first step", async () => {
+    const run = vi.fn().mockResolvedValueOnce("skip").mockResolvedValueOnce("skip").mockResolvedValue("fail");
+    const { gate } = setup(run);
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(gate.failures).toBe(1);
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(run).toHaveBeenCalledTimes(4);
   });
 });

@@ -22,6 +22,7 @@ import {
   mergeAppliedRecurring,
   mergeAppliedTransactions,
   mergeDueDates,
+  resetDeferredDue,
 } from "@/store/recurring-merge";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
@@ -556,6 +557,8 @@ export const useStore = create<Store>()(
     hydrateFromDb: async () => {
       try {
         const data = await api.fetchAll();
+        // The server's rows replace the local ones, so a remembered due-date merge is moot.
+        resetDeferredDue();
         set({
           transactions: data.transactions,
           // Always the server's rows: /api/data seeds the defaults for users that have none,
