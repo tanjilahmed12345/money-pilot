@@ -18,8 +18,10 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T11 IN_PROGRESS Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
 - T12 DONE Auth hardening: rate limits on login and register (AI-route limits moved to T14; forgot-password is now 410). JWT_SECRET under 32 chars warns rather than throws, so a short live secret cannot take the site down; owner to rotate. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
 - T13 DONE Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
-- T14 PLANNED AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
+- T14 DONE AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
 - T15 DONE CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
+
+- T16 PLANNED AI hardening follow-ups (T14 review): optional fail-closed limiter for Groq routes; refund quota when Groq fails; client cooldown on 401/5xx; drain Groq error body; strip \p{Cf} + NFKC in cleanForPrompt; fuller privacy copy (amounts, counts, totals); tests for abort-during-body-read and timer cleanup.
 
 ## Phase 2 — Correctness & reliability
 - T20 PLANNED Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
