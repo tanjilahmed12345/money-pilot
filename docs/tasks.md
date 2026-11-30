@@ -49,7 +49,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T38 IN_PROGRESS Accessibility follow-ups (T33/T32/T42): move resolveDueDate into src/lib/recurring.ts (shared by due-this-week and recurring-apply); pure helper + test for Header search flat index/ARIA; transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
 
-- T39 IN_PROGRESS Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
+- T39 DONE Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
