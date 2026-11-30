@@ -1,396 +1,186 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/MoneyPilot-Personal%20Finance-2563eb?style=for-the-badge&logoColor=white" alt="MoneyPilot" />
-</p>
+# MoneyPilot
 
-<h1 align="center">MoneyPilot</h1>
-
-<p align="center">
-  <strong>A modern, fully client-side personal finance dashboard built with Next.js</strong>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js" alt="Next.js" />
-  <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=white" alt="React" />
-  <img src="https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Zustand-5-443e38?style=flat-square" alt="Zustand" />
-  <img src="https://img.shields.io/badge/Recharts-3-ff7300?style=flat-square" alt="Recharts" />
-  <img src="https://img.shields.io/badge/Claude_AI-Powered-d97706?style=flat-square" alt="Claude AI" />
-</p>
-
----
-
-## Overview
-
-**MoneyPilot** is a privacy-first personal finance tracker that runs entirely in your browser. No backend, no database, no sign-up required -- all your data stays on your device via LocalStorage.
-
-Track income & expenses, set budgets, save toward goals, monitor net worth, visualize spending patterns, detect anomalies, import bank statements, export PDF reports, and stay in control of your finances -- with AI-powered insights along the way.
-
----
+MoneyPilot is a personal finance web app. Each user signs up with an email and password, and their data is stored in a Postgres database. The app tracks income, expenses and transfers, budgets, recurring items, savings goals, net worth, and money lent to or borrowed from other people. It also offers optional AI features (powered by Groq) that categorise merchants and write a short spending summary.
 
 ## Features
 
-### Core
+Every page requires a signed-in account. Visiting any page while signed out redirects to `/auth`. `/` redirects to `/dashboard`.
 
-| Feature | Description |
-|---|---|
-| **Dashboard** | At-a-glance balance, income, expenses, savings rate, monthly comparison, top spending categories, stats bar, budget alerts, spending anomaly alerts, and recent transactions |
-| **Transactions** | Add, edit, delete, and duplicate transactions with category tagging, date, notes, and configurable pagination (10/20/50/100 per page) |
-| **Search & Filter** | Advanced filter panel with type, category, date range, amount range -- sort by date or amount -- search by title -- URL state sync for shareable filters |
-| **Analytics** | Pie chart (category breakdown), bar chart (monthly overview), line chart (spending trend), category spending trends (12 months), and categories above average detection |
-| **Budget Tracker** | Set overall or per-category monthly budgets with progress bars and multi-level alerts (75% warning, 90% critical, 100% exceeded). Copy budgets from last month |
-| **Calendar View** | See daily expenses on a calendar grid with color-coded category indicators -- click any date to view its transactions |
-
-### Financial Planning
-
-| Feature | Description |
-|---|---|
-| **Recurring Transactions** | Create templates for repeating income/expenses (rent, salary, subscriptions) with daily/weekly/monthly/yearly frequency. Auto-apply on due dates, one-click **Apply Now**, pause/resume toggle, and tag-based grouping (subscription, bill, income, other) |
-| **Savings Goals** | Set financial targets with custom name, icon, color, and deadline. Add or withdraw funds, track progress with circular progress rings, monthly pace calculation, estimated completion date, and behind-pace warnings |
-| **Net Worth** | Track assets (bank, investment, property, cash) and liabilities (loan, credit card, mortgage). Auto-snapshots monthly with a net worth over time chart |
-| **Reports** | Monthly or yearly financial summaries with key metrics, top spending categories, biggest single expense, and income vs expenses bar. Export as PDF |
-
-### AI-Powered
-
-| Feature | Description |
-|---|---|
-| **Auto-Categorization** | Three-tier system: (1) keyword rules for common merchants, (2) Claude AI fallback for unknown merchants, (3) merchant memory that learns from your corrections |
-| **Spending Anomaly Detection** | Alerts when any category's spending exceeds its 3-month average by more than 30% -- shown on both the Dashboard and Analytics pages |
-| **AI Spending Insight** | Weekly Claude-powered financial summary with personalized observations and tips based on your recent spending patterns |
-
-### UX & Navigation
-
-| Feature | Description |
-|---|---|
-| **Global Search** | Command palette in the header (Ctrl+K) that indexes 80+ features across all pages. Shows which page each feature is on, supports keyboard navigation, and scrolls directly to the exact section with a highlight effect |
-| **Dark / Light Mode Toggle** | Pill-shaped toggle switch in the sticky header for instant theme switching. Also configurable via Settings (light/dark/system). SSR-safe with no flash of unstyled content |
-| **CSV Import** | Import bank statements with auto-detected date formats, duplicate detection, auto-categorization per row, preview table with selective import, and per-row type/category editing |
-
-### Settings & Data
-
-| Feature | Description |
-|---|---|
-| **Category Management** | 9 built-in categories + create, edit, and delete your own with custom name, color, and emoji icon |
-| **Multi-Currency** | Switch between Taka (&#2547;), Dollar ($), and Euro (&euro;) |
-| **Data Export** | Export all data as JSON (full backup) or transactions as CSV |
-| **Data Import** | Import from JSON backup or CSV bank statement |
-| **Reset** | One-click reset to clear all data and start fresh (with confirmation) |
-
----
-
-## Pages
-
-| Route | Page | What it does |
+| Page | Route | What it does |
 |---|---|---|
-| `/dashboard` | Dashboard | Financial overview with stat cards, stats bar, budget alerts, anomaly alerts, monthly comparison, top spending, AI insight, spending breakdown, and recent transactions |
-| `/transactions` | Transactions | Full CRUD list with search, filters, sorting, duplicate, pagination (10/20/50/100), and auto-categorization |
-| `/analytics` | Analytics | Overview tab (pie, bar, line charts, anomaly cards) and Trends tab (12-month category trends, above-average table) |
-| `/budget` | Budget | Monthly budget management with per-category tracking, multi-level threshold alerts, and copy from last month |
-| `/recurring` | Recurring | Template manager for repeating transactions with auto-apply, pause/resume, due date tracking, and tag colors |
-| `/goals` | Goals | Savings goal tracker with fund/withdraw, circular progress rings, deadlines, pace tracking, and estimated completion |
-| `/net-worth` | Net Worth | Asset/liability tracker with typed entries, auto-monthly snapshots, and net worth over time chart |
-| `/calendar` | Calendar | Monthly calendar grid showing daily expense totals with color-coded category dots and transaction drill-down |
-| `/reports` | Reports | Monthly/yearly financial summaries with key metrics, top categories, income vs expenses, and PDF export |
-| `/import` | Import CSV | CSV bank statement import with auto-detect, duplicate detection, preview table, and selective import |
-| `/settings` | Settings | Appearance (theme, currency), category management, data export/import (JSON + CSV), and danger zone (reset) |
+| Dashboard | `/dashboard` | Stat cards, stats bar, budget alerts, spending anomaly alerts, month-over-month comparison, top spending, recent transactions, spending breakdown, cash flow trend, and the AI spending insight. |
+| Transactions | `/transactions` | Add, edit, delete and duplicate income, expense and transfer transactions. Filter by type, category, date range and amount, sort, search, and choose the page size. Filters are kept in the URL. |
+| Analytics | `/analytics` | An Overview tab (category pie chart, monthly bar chart, spending trend, anomaly cards) and a Trends tab (category trends over time and a this-month versus average table). |
+| Budget | `/budget` | Monthly budgets, overall or per category, with progress bars. Status turns to Warning at 75% and Critical at 90% of the budget. Copy the previous month's budgets into the selected month. |
+| Calendar | `/calendar` | Month grid of daily spending. Select a day with transactions to see them. |
+| Goals | `/goals` | Savings goals with a name, icon, colour, target and deadline. Add or withdraw funds, and track progress, remaining days and the required monthly amount. |
+| Net Worth | `/net-worth` | Assets (bank, investment, property, cash, other) and liabilities (loan, credit card, mortgage, other). Monthly net worth snapshots feed a net-worth-over-time chart. |
+| Recurring | `/recurring` | Templates for repeating transactions (daily, weekly, monthly, yearly) with a tag (subscription, bill, income, other). Pause or resume templates, and apply the next occurrence manually. Due items are applied automatically by the server; the apply endpoint is idempotent. |
+| Lend & Borrow | `/lend-borrow` | Record money you lent or borrowed, with person, amount, date, payment method (Cash, Bank, bKash, Nagad, Other or custom) and a note. Totals per person, with search and a lent/borrowed filter. |
+| Reports | `/reports` | Monthly or yearly summary with income, expenses, net savings, savings rate, top categories and biggest expense. Export as PDF, PNG, JPG or WebP. |
+| Import CSV | `/import` | Upload a bank statement CSV, preview the rows, auto-categorise them, flag duplicates of existing transactions, and import the rows you select. Dates in ISO, MM/DD/YYYY and DD/MM/YYYY formats are recognised. A single import is limited to 5,000 rows. |
+| Settings | `/settings` | Theme (light, dark, system), currency (৳, $, €), category management, JSON export, CSV export, JSON import, and Reset All Data. |
 
-### API Routes
+Other: a search box in the header (focus it with Ctrl+K or Cmd+K) and a Log out button.
 
-| Route | Purpose |
-|---|---|
-| `/api/categorize-merchant` | Claude AI merchant categorization (fallback when keyword rules don't match) |
-| `/api/spending-summary` | Claude AI weekly spending summary with personalized financial insights |
+### AI features (Groq)
 
----
+AI features are optional. They need `GROQ_API_KEY` on the server. Without it, the AI endpoints return a generic "AI features are unavailable right now" error (HTTP 503) and the rest of the app keeps working. The model is `llama-3.3-70b-versatile`, called from the server only, with a 15 second timeout.
 
-## Tech Stack
+- **Auto-categorise.** When you add a transaction or import a CSV, the category comes from, in order: your saved merchant rules, built-in keyword rules, and then Groq if nothing matched. Limit: 60 requests per user per hour. After a rate-limit or unavailable response, the client stops calling the API for a cooldown period and falls back to the other rules.
+- **Spending summary.** The dashboard's AI Spending Insight card writes a short summary of the last 7 days compared with the 7 days before. It runs only when you click Generate or Refresh. The latest summary is stored in the database. Limit: 10 generations per user per day.
 
-| Layer | Technology |
-|---|---|
-| Framework | [Next.js 15](https://nextjs.org/) (App Router + Turbopack) |
-| UI Library | [React 19](https://react.dev/) |
-| Language | [TypeScript 5](https://www.typescriptlang.org/) |
-| Styling | [Tailwind CSS 4](https://tailwindcss.com/) with CSS custom properties |
-| State Management | [Zustand 5](https://zustand.docs.pmnd.rs/) with `persist` middleware |
-| Charts | [Recharts 3](https://recharts.org/) |
-| AI | [Anthropic Claude API](https://docs.anthropic.com/) (`@anthropic-ai/sdk`) |
-| CSV Parsing | [PapaParse](https://www.papaparse.com/) |
-| PDF Export | [jsPDF](https://github.com/parallax/jsPDF) + [html2canvas](https://html2canvas.hertzen.com/) |
-| IDs | [uuid](https://www.npmjs.com/package/uuid) |
-| Persistence | Browser LocalStorage (100% client-side) |
+**Privacy.** When these features run, data leaves your server and goes to Groq:
 
----
+- Auto-categorise sends the merchant name and your category ids and names.
+- The summary sends your category names, per-category amounts and transaction counts, income and expense totals, and the currency symbol for the two periods.
 
-## Getting Started
+The app shows a note about this next to each feature. Nothing else is sent, and the API key is never exposed to the browser. If you do not want any data sent to Groq, do not set `GROQ_API_KEY`.
+
+### Security
+
+- Accounts use an email and a password of 8 to 128 characters. Passwords are stored as bcrypt hashes (cost 12).
+- Sessions are JWTs (HS256, 7 days) stored in an HttpOnly, SameSite=Lax cookie, which is also Secure in production.
+- Login is rate limited: 5 attempts per IP and email per 15 minutes, and 30 per IP per 15 minutes. Registration is limited to 5 per IP per hour. Counters live in Postgres (the `RateLimit` table) and store hashed keys only.
+- Logging out revokes every session for that user, on all devices. Each user has a `tokenVersion` that is bumped on logout, and a token is valid only while its version matches.
+- Every API route outside `/api/auth/` requires a session and scopes its queries to the signed-in user. Request bodies are validated with zod.
+- Responses carry security headers: Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options (`DENY`), Referrer-Policy and Permissions-Policy. See `next.config.ts`.
+
+**Password reset is currently unavailable.** `/api/auth/forgot-password` and `/api/auth/reset-password` return HTTP 410, and the sign-in page has no reset option, because there is no email provider. Contact the site owner if you are locked out.
+
+## Tech stack
+
+- [Next.js](https://nextjs.org/) 15 (App Router) and [React](https://react.dev/) 19
+- TypeScript
+- [Tailwind CSS](https://tailwindcss.com/) 4
+- [Zustand](https://zustand.docs.pmnd.rs/) for client state
+- [Recharts](https://recharts.org/) for charts
+- [Prisma](https://www.prisma.io/) 7 with PostgreSQL through `@prisma/adapter-pg`
+- [jose](https://github.com/panva/jose) for JWT sessions, and bcryptjs for password hashing
+- [zod](https://zod.dev/) for request validation
+- [Groq](https://groq.com/) for the AI features
+- PapaParse (CSV import), and html-to-image with jsPDF (report export)
+
+## Local setup
 
 ### Prerequisites
 
-- **Node.js** 18.18 or later -- [Download](https://nodejs.org/)
-- **npm** (comes with Node.js)
+- Node.js 22.12 or later (`engines` in `package.json`)
+- npm
+- A PostgreSQL database for development. Do not point a dev checkout at a production database.
 
-### Installation
+### Steps
 
-```bash
-# 1. Clone the repository
-git clone https://github.com/your-username/money-pilot.git
-cd money-pilot
+1. Install dependencies. This also runs `prisma generate`.
 
-# 2. Install dependencies
-npm install
+   ```bash
+   npm ci
+   ```
 
-# 3. Start the development server
-npm run dev
-```
+2. Create your environment file and edit the values.
 
-The app will be available at **http://localhost:3000**.
+   ```bash
+   cp .env.example .env
+   ```
 
-### Environment Variables (Optional)
+   | Variable | Required | Description |
+   |---|---|---|
+   | `DATABASE_URL` | Yes | Postgres connection string, `postgresql://USER:PASSWORD@HOST:PORT/DATABASE`. |
+   | `JWT_SECRET` | Yes | Secret that signs session tokens. Use 32 or more random characters. The app fails to start without it and logs a warning if it is shorter than 32 characters. |
+   | `GROQ_API_KEY` | No | Enables the AI features. Get a key at [console.groq.com](https://console.groq.com/). |
 
-For AI-powered features (auto-categorization and spending insights), set your Anthropic API key:
+   Generate a secret with either command:
 
-```bash
-# Create a .env.local file
-ANTHROPIC_API_KEY=your-api-key-here
-```
+   ```bash
+   openssl rand -base64 48
+   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+   ```
 
-Without this key, the app works fully -- AI features gracefully fall back to keyword-based categorization.
+   Never commit `.env`. `.env.example` holds placeholders only.
 
-### Build for Production
+3. Apply the migrations to your development database.
 
-```bash
-# Create an optimized production build
-npm run build
+   ```bash
+   npx prisma migrate deploy
+   ```
 
-# Start the production server
-npm start
-```
+4. Start the dev server (Turbopack).
 
----
+   ```bash
+   npm run dev
+   ```
 
-## Project Structure
+   Open [http://localhost:3000](http://localhost:3000) and create an account on the sign-in page.
 
-```
-money-pilot/
-├── src/
-│   ├── app/                          # Next.js App Router pages
-│   │   ├── dashboard/                # Dashboard with stats, alerts, charts
-│   │   ├── transactions/             # Transaction management (CRUD + pagination)
-│   │   ├── analytics/                # Charts, trends, and anomaly detection
-│   │   ├── budget/                   # Budget tracker with threshold alerts
-│   │   ├── recurring/                # Recurring transaction templates
-│   │   ├── goals/                    # Savings goals with progress tracking
-│   │   ├── net-worth/                # Asset/liability tracker with snapshots
-│   │   ├── calendar/                 # Calendar view with daily drill-down
-│   │   ├── reports/                  # Financial reports with PDF export
-│   │   ├── import/                   # CSV bank statement import
-│   │   ├── settings/                 # Theme, currency, categories, data management
-│   │   ├── api/
-│   │   │   ├── categorize-merchant/  # AI merchant categorization endpoint
-│   │   │   └── spending-summary/     # AI spending insights endpoint
-│   │   ├── globals.css               # Global styles and CSS variables (light + dark)
-│   │   ├── layout.tsx                # Root layout with FOUC-prevention script
-│   │   └── page.tsx                  # Redirects to /dashboard
-│   │
-│   ├── components/
-│   │   ├── ui/                       # Reusable UI primitives
-│   │   │   ├── Badge.tsx
-│   │   │   ├── Button.tsx
-│   │   │   ├── Card.tsx
-│   │   │   ├── Drawer.tsx
-│   │   │   ├── EmptyState.tsx
-│   │   │   ├── Input.tsx
-│   │   │   ├── Modal.tsx
-│   │   │   ├── ProgressRing.tsx
-│   │   │   ├── Select.tsx
-│   │   │   ├── Skeleton.tsx
-│   │   │   └── Toast.tsx
-│   │   ├── charts/                   # Recharts chart components
-│   │   │   ├── CategoryPieChart.tsx
-│   │   │   ├── CategoryTrendsChart.tsx
-│   │   │   ├── MonthlyBarChart.tsx
-│   │   │   ├── NetWorthChart.tsx
-│   │   │   └── SpendingTrendChart.tsx
-│   │   ├── dashboard/                # Dashboard widgets
-│   │   │   ├── AiSpendingSummary.tsx
-│   │   │   ├── BudgetAlerts.tsx
-│   │   │   ├── MonthlyComparison.tsx
-│   │   │   ├── RecentTransactions.tsx
-│   │   │   ├── SpendingAnomalyAlerts.tsx
-│   │   │   ├── SpendingBreakdown.tsx
-│   │   │   ├── StatCards.tsx
-│   │   │   ├── StatsBar.tsx
-│   │   │   └── TopSpending.tsx
-│   │   ├── transactions/             # Transaction components
-│   │   │   ├── TransactionFilters.tsx
-│   │   │   ├── TransactionForm.tsx
-│   │   │   └── TransactionList.tsx
-│   │   └── shared/                   # Layout components
-│   │       ├── ClientLayout.tsx
-│   │       ├── Header.tsx            # Sticky header with search bar + theme toggle
-│   │       ├── Sidebar.tsx           # Desktop sidebar + mobile bottom nav
-│   │       └── ThemeProvider.tsx
-│   │
-│   ├── store/
-│   │   └── index.ts                  # Zustand store with persist middleware
-│   │                                 # Slices: transactions, categories, budgets,
-│   │                                 # recurring, savings, net worth, merchant map,
-│   │                                 # AI summary cache, settings
-│   │
-│   ├── hooks/
-│   │   ├── useFilteredTransactions.ts  # Transaction search/filter/sort logic
-│   │   ├── useHydration.ts             # SSR hydration detection
-│   │   └── useShallowStore.ts          # Shallow Zustand selector for performance
-│   │
-│   ├── lib/                          # Core business logic
-│   │   ├── auto-categorize.ts        # Keyword rules + AI categorization + merchant memory
-│   │   ├── csv-import.ts             # CSV parsing, date detection, duplicate checking
-│   │   ├── anomaly.ts                # Spending anomaly detection algorithm
-│   │   ├── recurring.ts              # Due date calculations, overdue checks
-│   │   └── constants.ts              # Default categories, currencies, nav items
-│   │
-│   ├── types/
-│   │   └── index.ts                  # TypeScript interfaces and types
-│   │
-│   └── utils/
-│       └── index.ts                  # Formatting, calculations, stats, export helpers
-│
-├── package.json
-├── tsconfig.json
-├── next.config.ts
-├── postcss.config.mjs
-└── README.md
-```
+**Note:** The client uses `crypto.randomUUID()`, which browsers expose only on HTTPS or on `localhost`. Opening the dev server by a LAN IP address over plain HTTP will break creating records. Use `localhost`, HTTPS, or a tunnel.
 
----
+## Scripts
 
-## Available Scripts
+Run these from the repository root.
 
-| Command | Description |
+| Command | What it does |
 |---|---|
-| `npm run dev` | Start development server with Turbopack |
-| `npm run build` | Create optimized production build |
-| `npm start` | Start production server |
-| `npm run lint` | Run ESLint |
+| `npm run dev` | Dev server with Turbopack. |
+| `npm run build` | `prisma generate && next build`. Needs `DATABASE_URL` and `JWT_SECRET` in the environment. |
+| `npm start` | Serve the production build. |
+| `npm test` | Run the Vitest suite once (`vitest run`). |
+| `npm run lint` | ESLint. |
+| `npm run typecheck` | `tsc --noEmit`. |
+| `npm run db:status` | `prisma migrate status`. |
+| `npm run db:deploy` | `prisma migrate deploy`. Applies pending migrations. |
+| `npm run db:migrate` | `prisma migrate dev`. Development databases only. **Never run it against production.** It can offer to reset the database, which deletes all data. |
+| `npm run db:studio` | Open Prisma Studio. |
 
----
+## Deployment
 
-## Usage Guide
+MoneyPilot is deployed on Vercel. Set `DATABASE_URL`, `JWT_SECRET` and (optionally) `GROQ_API_KEY` as environment variables for the project.
 
-### Adding a Transaction
+Database migrations are not run by the build. Apply them manually, following [docs/db-runbook.md](docs/db-runbook.md): back up first, check state with `npx prisma migrate status`, then run `npx prisma migrate deploy`. Do not use `prisma db push`.
 
-1. Go to the **Transactions** page
-2. Click the **Add** button (top right)
-3. Fill in the amount, type (income/expense/transfer), merchant name, category, date, and optional notes
-4. The merchant name auto-suggests a category (via keyword rules, merchant memory, or AI)
-5. Click **Add Transaction**
+The login rate limiter reads the client IP from headers that Vercel's edge sets. Outside Vercel those headers can be spoofed by clients, which weakens the limit.
 
-### Duplicating a Transaction
+## Testing
 
-1. On the **Transactions** page, find the transaction you want to copy
-2. Click the **copy icon** button
-3. A new transaction is created with the same details but today's date
+Tests use [Vitest](https://vitest.dev/) in a Node environment (`vitest.config.mts`), with each test file in its own process.
 
-### Importing Bank Statements (CSV)
+```bash
+npm test
+```
 
-1. Go to the **Import CSV** page
-2. Click the upload area and select a CSV file from your bank
-3. MoneyPilot auto-detects columns (date, description, amount) and categorizes each row
-4. Review the preview table -- toggle rows on/off, change types or categories per row
-5. Duplicates are auto-flagged and excluded
-6. Click **Import** to add selected transactions
+Tests sit next to the code they cover, as `*.test.ts` files under `src/`:
 
-### Setting Up Recurring Transactions
+- `src/app/api/**` for API routes (auth, AI routes, recurring apply, net worth snapshots, savings goals, validation and mass-assignment checks)
+- `src/lib/**` for auth, rate limiting, validation, CSV import, recurring logic, anomaly detection and more
+- `src/store/**` for the client store's optimistic updates
+- `src/utils/**` for date and formatting helpers
+- `src/middleware.test.ts` and `src/next-config.test.ts` for route protection and security headers
 
-1. Go to the **Recurring** page
-2. Click **Add**
-3. Fill in the title, amount, type, tag (subscription/bill/income/other), category, frequency, and start date
-4. Click **Create Template**
-5. Transactions are auto-applied when due, or click **Apply** to log one manually
+Before handing work over, run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`.
 
-### Creating a Savings Goal
+## Project structure
 
-1. Go to the **Goals** page
-2. Click **New Goal**
-3. Enter the goal name, target amount, icon, color, optional deadline, and optional linked category
-4. Click **Create Goal**
-5. Use **+ Add Funds** or **- Withdraw** to update your progress over time
-6. The app shows pace tracking, estimated completion, and behind-pace warnings
+```
+prisma/
+  schema.prisma          Data model
+  migrations/            SQL migrations (applied manually in production)
+docs/
+  db-runbook.md          Production migration procedure
+  tasks.md               Task queue and status
+  specs/                 Specs
+src/
+  app/                   App Router pages (one folder per route listed above, plus auth/)
+  app/api/               API routes (auth, transactions, budgets, categories, recurring,
+                         savings-goals, assets, liabilities, net-worth-snapshots,
+                         lend-borrow, settings, merchant-map, ai-summary,
+                         spending-summary, categorize-merchant, data, reset)
+  components/            UI primitives, charts, dashboard widgets, shared layout
+  hooks/                 Hydration, recurring apply, net worth snapshot, filters
+  lib/                   auth, rate limiting, Groq client, zod validation, Prisma client,
+                         CSV import, recurring and anomaly logic
+  store/                 Zustand store and optimistic mutation helper
+  utils/                 Date and formatting helpers
+  middleware.ts          Redirects or rejects unauthenticated requests
+next.config.ts           Security headers and CSP
+```
 
-### Tracking Net Worth
-
-1. Go to the **Net Worth** page
-2. Click **+ Add Asset** or **+ Add Liability**
-3. Enter a name, value, and type (bank/investment/property/cash or loan/credit card/mortgage)
-4. Monthly snapshots are taken automatically -- view your net worth trend over time in the chart
-
-### Setting a Budget
-
-1. Go to the **Budget** page
-2. Click **Set Budget**
-3. Choose a category (or "Overall Budget" for total spending)
-4. Enter the budget amount and select the month
-5. Track your progress via visual progress bars
-6. Warnings appear at 75%, critical alerts at 90%, and exceeded alerts at 100%
-7. Use **Copy Last Month** to quickly replicate last month's budgets
-
-### Generating Reports
-
-1. Go to the **Reports** page
-2. Toggle between **Monthly** and **Yearly** views
-3. Select the period from the dropdown
-4. View key metrics, top spending categories, biggest expense, and income vs expenses
-5. Click **Export PDF** to download a print-ready report
-
-### Using Global Search
-
-1. Press **Ctrl+K** (or click the search bar in the header)
-2. Type any feature name (e.g., "Category-wise Expenses", "Danger Zone", "Net Worth")
-3. Results show the feature name and which page it's on
-4. Click a result (or use arrow keys + Enter) to navigate directly to that section
-5. The target section is highlighted briefly so you can spot it
-
-### Switching Theme
-
-- Use the **toggle switch** in the top-right header to instantly switch between dark and light mode
-- For system theme (auto-detect), go to **Settings > Appearance > Theme** and select "System Default"
-
-### Exporting Your Data
-
-1. Go to **Settings**
-2. Under **Data Management**, click:
-   - **Export JSON** -- full backup of all data (transactions, categories, budgets, goals, assets, settings)
-   - **Export CSV** -- transactions only, spreadsheet-compatible
-
-### Importing Data
-
-1. Go to **Settings**
-2. Click **Import JSON**
-3. Select a previously exported JSON file
-4. Imported transactions are merged with existing data
-
----
-
-## Responsive Design
-
-| Viewport | Layout |
-|---|---|
-| **Desktop** (1024px+) | Fixed sidebar navigation on the left, sticky header with search + theme toggle |
-| **Mobile / Tablet** (< 1024px) | Horizontally scrollable bottom navigation bar, full-width header |
-
-All pages, cards, charts, modals, and drawers adapt to screen size automatically.
-
----
-
-## Data & Privacy
-
-- All data is stored **locally in your browser** using LocalStorage
-- **No data is sent to any server** -- the app is 100% client-side
-- The only external calls are to the **Anthropic Claude API** (optional) for merchant categorization and spending insights -- these send only the merchant name or aggregated spending data, never your full transaction history
-- Clearing browser data or using **Reset All Data** in Settings will permanently delete everything
-- Use **Export JSON** regularly to back up your data
-
----
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
+The generated Prisma client is written to `src/generated/prisma` and is git-ignored.
