@@ -1,0 +1,109 @@
+import { NextResponse } from "next/server";
+
+/**
+ * Shared helpers for the routes that call Groq (categorize-merchant, spending-summary).
+ *
+ * Nothing here ever returns upstream error bodies or configuration state to the caller, and
+ * nothing logs the API key or the upstream response body.
+ */
+
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
+
+/** Abort the upstream call (including reading its body) after this long. */
+export const GROQ_TIMEOUT_MS = 15_000;
+
+/** Same message for "no key", "timeout", "upstream error" and "bad output": config state must not leak. */
+export const AI_UNAVAILABLE_MESSAGE = "AI features are unavailable right now";
+
+export type GroqFailure = "unconfigured" | "timeout" | "upstream" | "bad_response";
+
+export type GroqResult = { ok: true; text: string } | { ok: false; reason: GroqFailure };
+
+/**
+ * Send one chat completion to Groq with a hard timeout.
+ * `maxTokens` caps the model output. Failures are logged by reason / status only.
+ */
+export async function groqChat(
+  messages: { role: "system" | "user"; content: string }[],
+  maxTokens: number
+): Promise<GroqResult> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    console.error("[groq] not configured");
+    return { ok: false, reason: "unconfigured" };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+  try {
+    const res = await fetch(GROQ_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ model: GROQ_MODEL, messages, max_tokens: maxTokens }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      // Status only: the body can echo request content and is never forwarded.
+      console.error("[groq] upstream error", { status: res.status });
+      return { ok: false, reason: "upstream" };
+    }
+
+    const data: unknown = await res.json();
+    const content = (data as { choices?: { message?: { content?: unknown } }[] } | null)?.choices?.[0]
+      ?.message?.content;
+    if (typeof content !== "string" || !content.trim()) {
+      console.error("[groq] unexpected response shape");
+      return { ok: false, reason: "bad_response" };
+    }
+    return { ok: true, text: content.trim() };
+  } catch (err) {
+    if (controller.signal.aborted) {
+      console.error("[groq] timed out", { afterMs: GROQ_TIMEOUT_MS });
+      return { ok: false, reason: "timeout" };
+    }
+    console.error("[groq] request failed", { name: err instanceof Error ? err.name : typeof err });
+    return { ok: false, reason: "upstream" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 503 with the one generic message used for every Groq-side failure. */
+export function aiUnavailable(): NextResponse {
+  return NextResponse.json({ error: AI_UNAVAILABLE_MESSAGE }, { status: 503 });
+}
+
+// Control characters (C0, DEL, C1), line/paragraph separators, zero-width and bidi controls, BOM.
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+
+/**
+ * Make a user-supplied string safe to embed in a prompt as DATA: control characters become
+ * spaces, whitespace is collapsed, and `<` `>` are removed so the string cannot close or fake the
+ * delimiter tags the prompts use. This does not make injection impossible; it keeps the
+ * structure of the prompt intact. The impact of a successful injection is limited to the
+ * caller's own output.
+ */
+export function cleanForPrompt(value: string, maxLength = 200): string {
+  return value
+    .replace(UNSAFE_CHARS, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+/** 429 for the AI routes. Friendly message, whole-unit wait time, Retry-After in seconds. */
+export function aiRateLimited(retryAfter: number): NextResponse {
+  const seconds = Math.max(1, Math.ceil(retryAfter));
+  const minutes = Math.ceil(seconds / 60);
+  const wait = minutes >= 120 ? `${Math.ceil(minutes / 60)} hours` : minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  return NextResponse.json(
+    { error: `AI request limit reached. Please try again in about ${wait}.` },
+    { status: 429, headers: { "Retry-After": String(seconds) } }
+  );
+}

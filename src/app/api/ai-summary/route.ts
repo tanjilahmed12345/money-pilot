@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
 import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { aiRateLimited } from "@/lib/groq";
+import { rateLimit, rateLimitKey } from "@/lib/rate-limit";
 import { aiSummarySaveSchema } from "@/lib/validation";
 
 // GET /api/ai-summary
@@ -22,6 +24,11 @@ export async function POST(req: NextRequest) {
 
   const [body, bad] = await parseJson(req, aiSummarySaveSchema);
   if (bad) return bad;
+
+  // This route only stores text (it never calls Groq). The limit stops a client from hammering
+  // the table; a user generates at most 10 summaries a day, so 30 saves an hour is generous.
+  const limit = await rateLimit(rateLimitKey("ai-summary-save", session.userId), 30, 60 * 60 * 1000);
+  if (!limit.ok) return aiRateLimited(limit.retryAfter);
 
   const { text, generatedAt, transactionCount } = body;
   try {

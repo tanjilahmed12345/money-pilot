@@ -265,6 +265,9 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
           )}
         </div>
         {errors.title && <p className="text-xs text-[var(--destructive)]">{errors.title}</p>}
+        <p className="text-[11px] text-[var(--muted-foreground)]">
+          If no saved rule or keyword matches, the merchant name and your category names are sent to Groq to suggest a category.
+        </p>
         {autoSuggested && selectedCat && (
           <p className="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
             <span>Auto-categorized as</span>

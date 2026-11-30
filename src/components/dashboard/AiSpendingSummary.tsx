@@ -77,9 +77,21 @@ export function AiSpendingSummary() {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to generate summary");
+      const data = await res.json().catch(() => null);
+      if (res.status === 429) {
+        setError(
+          typeof data?.error === "string"
+            ? data.error
+            : "You have reached the AI summary limit. Please try again later."
+        );
+        return;
+      }
+      if (!res.ok || typeof data?.summary !== "string" || !data.summary) {
+        setError(
+          res.status === 503
+            ? "AI features are unavailable right now. Please try again later."
+            : "Could not generate a summary. Please try again."
+        );
         return;
       }
 
@@ -133,7 +145,7 @@ export function AiSpendingSummary() {
       )}
 
       {error && (
-        <p className="text-sm text-[var(--destructive)]">{error}</p>
+        <p role="alert" className="text-sm text-[var(--destructive)]">{error}</p>
       )}
 
       {aiSummary && !loading && (
@@ -154,6 +166,10 @@ export function AiSpendingSummary() {
           Click &quot;Generate&quot; to get an AI-powered summary of your recent spending.
         </p>
       )}
+
+      <p className="text-xs text-[var(--muted-foreground)] mt-3">
+        Generating a summary sends your category names and spending totals for the last two weeks to Groq.
+      </p>
     </Card>
   );
 }
