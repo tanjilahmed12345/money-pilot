@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useStore } from "@/store";
 import { useShallowStore } from "@/hooks/useShallowStore";
@@ -72,15 +72,8 @@ export default function NetWorthPage() {
   const totalLiabilities = useMemo(() => liabilities.reduce((s, l) => s + l.amount, 0), [liabilities]);
   const netWorth = totalAssets - totalLiabilities;
 
-  // Auto-snapshot on 1st of month (or if no snapshot exists for current month)
-  useEffect(() => {
-    if (assets.length === 0 && liabilities.length === 0) return;
-    const currentMonth = getCurrentMonth();
-    const hasSnapshot = netWorthSnapshots.some((s) => s.month === currentMonth);
-    if (!hasSnapshot) {
-      takeSnapshot(currentMonth);
-    }
-  }, [assets, liabilities, netWorthSnapshots, takeSnapshot]);
+  // The first snapshot of each month is created on app load by
+  // useEnsureNetWorthSnapshot (ClientLayout); edits below refresh the current month's snapshot.
 
   const openAddAsset = () => {
     setEditAsset(null); setName(""); setAmount(""); setAssetType("bank");

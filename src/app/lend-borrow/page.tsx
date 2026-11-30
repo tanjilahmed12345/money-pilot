@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
-import { formatCurrency, formatDate, todayLocal } from "@/utils";
+import { formatCurrency, formatDate, todayLocal, LEND_BORROW_NOTE_MARKER } from "@/utils";
 
 const METHODS = ["Cash", "Bank", "bKash", "Nagad", "Other"];
 
@@ -151,7 +151,7 @@ export default function LendBorrowPage() {
         type: data.type === "lent" ? "expense" : "income",
         category: "cat-others",
         date: data.date,
-        notes: `${data.method}${data.note ? " · " + data.note : ""} (Lend & Borrow)`,
+        notes: `${data.method}${data.note ? " · " + data.note : ""} ${LEND_BORROW_NOTE_MARKER}`,
       });
       toast("Transaction added");
     }

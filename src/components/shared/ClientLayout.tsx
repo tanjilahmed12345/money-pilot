@@ -5,6 +5,7 @@ import { ThemeProvider } from "./ThemeProvider";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
 import { useDbHydration } from "@/hooks/useDbHydration";
+import { useEnsureNetWorthSnapshot } from "@/hooks/useEnsureNetWorthSnapshot";
 import { useStore } from "@/store";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -14,6 +15,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const hydrationError = useStore((s) => s._hydrationError);
   const hydrateFromDb = useStore((s) => s.hydrateFromDb);
   const [mobileOpen, setMobileOpen] = useState(false);
+  useEnsureNetWorthSnapshot(hydrated && !hydrationError);
 
   if (!hydrated) {
     return (

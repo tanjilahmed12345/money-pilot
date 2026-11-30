@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { useStore } from "@/store";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
-import { formatCurrency, getCurrentMonth, getMonthName, getThisMonthTransactions, addMonthsToKey } from "@/utils";
+import { formatCurrency, getCurrentMonth, getMonthName, isMonthKey, shiftMonthKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getStatusColor(spent: number, budget: number) {
@@ -42,17 +42,18 @@ export default function BudgetPage() {
   const [amount, setAmount] = useState("");
   const [month, setMonth] = useState(getCurrentMonth());
 
-  const currentMonth = getCurrentMonth();
-  const monthTransactions = getThisMonthTransactions(transactions);
+  // The month being viewed and edited. Budgets, spending and copy-from-last-month
+  // are all relative to this, not to today's month.
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
 
-  const monthBudgets = budgets.filter((b) => b.month === currentMonth);
+  const thisMonth = getCurrentMonth();
+  const isThisMonth = selectedMonth === thisMonth;
+  const monthTransactions = transactions.filter((t) => t.date.startsWith(selectedMonth));
+
+  const monthBudgets = budgets.filter((b) => b.month === selectedMonth);
   const catMap = Object.fromEntries(categories.map((c) => [c.id, c]));
 
-  // Compute previous month string
-  const prevMonth = useMemo(() => {
-    const [y, m] = currentMonth.split("-").map(Number);
-    return addMonthsToKey(new Date(y, m - 1, 1), -1);
-  }, [currentMonth]);
+  const prevMonth = shiftMonthKey(selectedMonth, -1);
 
   const prevMonthBudgets = budgets.filter((b) => b.month === prevMonth);
 
@@ -69,29 +70,40 @@ export default function BudgetPage() {
 
   const handleSave = () => {
     if (!amount || Number(amount) <= 0) return;
+    if (!isMonthKey(month)) {
+      toast("Choose a valid month", "error");
+      return;
+    }
     setBudget(selectedCategory, Number(amount), month);
     setModalOpen(false);
     setAmount("");
+    // Jump to the month just saved so the budget is never invisible.
+    setSelectedMonth(month);
     toast("Budget saved");
+  };
+
+  const openModal = () => {
+    setMonth(selectedMonth);
+    setModalOpen(true);
   };
 
   const copyLastMonth = () => {
     if (prevMonthBudgets.length === 0) {
-      toast("No budgets found for last month", "error");
+      toast(`No budgets found for ${getMonthName(prevMonth)}`, "error");
       return;
     }
     let copied = 0;
     for (const b of prevMonthBudgets) {
       const exists = monthBudgets.find((mb) => mb.category === b.category);
       if (!exists) {
-        setBudget(b.category, b.amount, currentMonth);
+        setBudget(b.category, b.amount, selectedMonth);
         copied++;
       }
     }
     if (copied > 0) {
       toast(`${copied} budget${copied !== 1 ? "s" : ""} copied from ${getMonthName(prevMonth)}`);
     } else {
-      toast("All budgets already exist for this month", "info");
+      toast(`All budgets from ${getMonthName(prevMonth)} already exist here`, "info");
     }
   };
 
@@ -108,14 +120,46 @@ export default function BudgetPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-[var(--muted-foreground)]">{getMonthName(currentMonth)}</p>
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Budget month">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Previous month"
+            onClick={() => setSelectedMonth((m) => shiftMonthKey(m, -1))}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </Button>
+          <p
+            className="min-w-[9rem] text-center text-sm font-medium text-[var(--foreground)]"
+            aria-live="polite"
+          >
+            {getMonthName(selectedMonth)}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Next month"
+            onClick={() => setSelectedMonth((m) => shiftMonthKey(m, 1))}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </Button>
+          {!isThisMonth && (
+            <Button variant="secondary" size="sm" onClick={() => setSelectedMonth(thisMonth)}>
+              This month
+            </Button>
+          )}
+        </div>
         <div className="flex gap-2">
           {prevMonthBudgets.length > 0 && monthBudgets.length === 0 && (
             <Button variant="secondary" onClick={copyLastMonth}>
-              Copy Last Month
+              Copy {getMonthName(prevMonth)}
             </Button>
           )}
-          <Button onClick={() => setModalOpen(true)}>
+          <Button onClick={openModal}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M12 5v14M5 12h14" />
             </svg>
@@ -159,8 +203,8 @@ export default function BudgetPage() {
         <EmptyState
           icon="💰"
           title="No budgets set"
-          description={`Set spending limits for ${getMonthName(currentMonth)} to track your budget`}
-          action={{ label: "Set Budget", onClick: () => setModalOpen(true) }}
+          description={`Set spending limits for ${getMonthName(selectedMonth)} to track your budget`}
+          action={{ label: "Set Budget", onClick: openModal }}
         />
       ) : (
         <div id="budget-items" className="grid grid-cols-1 gap-4 sm:grid-cols-2">

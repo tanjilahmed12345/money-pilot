@@ -190,6 +190,12 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    /** Create this month's snapshot if the server has none yet. Never overwrites. */
+    ensure: (month: string) =>
+      request<{ created: boolean; snapshot: NetWorthSnapshot | null }>(
+        `/net-worth-snapshots/ensure?month=${encodeURIComponent(month)}`,
+        { method: "POST" }
+      ),
   },
 
   // ─── Merchant Map ─────────────────────────────────────────

@@ -76,6 +76,23 @@ export function addMonthsToKey(d: Date, n: number): string {
   return monthKey(new Date(d.getFullYear(), d.getMonth() + n, 1));
 }
 
+const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/** True for a well-formed "YYYY-MM" month key (month 01-12). */
+export function isMonthKey(s: string): boolean {
+  return MONTH_KEY.test(s);
+}
+
+/**
+ * Month key `n` months from the "YYYY-MM" key `key` (n may be negative).
+ * Returns `key` unchanged when it is not a valid month key.
+ */
+export function shiftMonthKey(key: string, n: number): string {
+  const m = MONTH_KEY.exec(key);
+  if (!m) return key;
+  return addMonthsToKey(new Date(Number(m[1]), Number(m[2]) - 1, 1), n);
+}
+
 /**
  * Add `n` calendar days (may be negative) to a "YYYY-MM-DD" string.
  * Returns `dateStr` unchanged when it is not a valid date-only string.

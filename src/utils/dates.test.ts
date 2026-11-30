@@ -7,9 +7,11 @@ import {
   currentMonthKey,
   daysBetween,
   isDateOnly,
+  isMonthKey,
   monthKey,
   parseDateForDisplay,
   parseLocalDate,
+  shiftMonthKey,
   todayLocal,
   toLocalDateString,
 } from "./dates";
@@ -233,5 +235,36 @@ describe("invalid-input policy", () => {
   it("daysBetween is NaN when either side is invalid", () => {
     expect(daysBetween("garbage", "2025-01-01")).toBeNaN();
     expect(daysBetween("2025-01-01", "2025-02-30")).toBeNaN();
+  });
+});
+
+describe("isMonthKey / shiftMonthKey", () => {
+  it("validates YYYY-MM", () => {
+    expect(isMonthKey("2026-11")).toBe(true);
+    expect(isMonthKey("2026-01")).toBe(true);
+    expect(isMonthKey("2026-12")).toBe(true);
+    for (const bad of ["", "2026-00", "2026-13", "2026-1", "26-11", "2026-11-01", " 2026-11"]) {
+      expect(isMonthKey(bad)).toBe(false);
+    }
+  });
+
+  it("shifts across year boundaries in both directions", () => {
+    expect(shiftMonthKey("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonthKey("2025-12", 1)).toBe("2026-01");
+    expect(shiftMonthKey("2026-03", -14)).toBe("2025-01");
+    expect(shiftMonthKey("2026-03", 0)).toBe("2026-03");
+    expect(shiftMonthKey("2026-03", 24)).toBe("2028-03");
+  });
+
+  it("returns an invalid key unchanged", () => {
+    expect(shiftMonthKey("garbage", 1)).toBe("garbage");
+    expect(shiftMonthKey("2026-13", 1)).toBe("2026-13");
+  });
+
+  it("is independent of the process timezone", () => {
+    setTZ("Pacific/Kiritimati");
+    expect(shiftMonthKey("2026-03", -1)).toBe("2026-02");
+    setTZ("Pacific/Pago_Pago");
+    expect(shiftMonthKey("2026-03", 1)).toBe("2026-04");
   });
 });

@@ -77,6 +77,7 @@ import * as liabIdRoute from "@/app/api/liabilities/[id]/route";
 import * as lbRoute from "@/app/api/lend-borrow/route";
 import * as lbIdRoute from "@/app/api/lend-borrow/[id]/route";
 import * as nwRoute from "@/app/api/net-worth-snapshots/route";
+import * as nwEnsureRoute from "@/app/api/net-worth-snapshots/ensure/route";
 import * as mmRoute from "@/app/api/merchant-map/route";
 import * as settingsRoute from "@/app/api/settings/route";
 import * as aiRoute from "@/app/api/ai-summary/route";
@@ -114,6 +115,7 @@ const ROUTES: [RegExp, Mod, boolean][] = [
   [/^\/api\/liabilities$/, liabRoute as Mod, false],
   [/^\/api\/lend-borrow\/([^/]+)$/, lbIdRoute as Mod, true],
   [/^\/api\/lend-borrow$/, lbRoute as Mod, false],
+  [/^\/api\/net-worth-snapshots\/ensure(\?.*)?$/, nwEnsureRoute as Mod, false],
   [/^\/api\/net-worth-snapshots$/, nwRoute as Mod, false],
   [/^\/api\/merchant-map$/, mmRoute as Mod, false],
   [/^\/api\/settings$/, settingsRoute as Mod, false],
@@ -754,6 +756,16 @@ describe("client payloads: net-worth snapshot", () => {
     const sent = await settle();
     expectAllAccepted(sent, 1);
     expect(sent[0].body).toEqual({ month: "2026-03", assets: 100, liabilities: 900.25, netWorth: -800.25 });
+  });
+
+  it("api.netWorthSnapshots.ensure sends the client month as a query param and is accepted", async () => {
+    await clearSent();
+    await api.netWorthSnapshots.ensure(getCurrentMonth());
+    const sent = await settle();
+    expectAllAccepted(sent, 1);
+    expect(sent[0].method).toBe("POST");
+    expect(sent[0].url).toBe(`/api/net-worth-snapshots/ensure?month=${getCurrentMonth()}`);
+    expect(sent[0].body).toBeUndefined();
   });
 
   it("empty snapshot (0/0/0) passes", async () => {

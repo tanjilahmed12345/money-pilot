@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Transaction, FilterState } from "@/types";
+import { isLendBorrowTransaction } from "@/utils";
 
 export function useFilteredTransactions(
   transactions: Transaction[],
@@ -18,9 +19,9 @@ export function useFilteredTransactions(
     }
 
     if (filters.source === "lend-borrow") {
-      result = result.filter((t) => t.notes.includes("(Lend & Borrow)"));
+      result = result.filter((t) => isLendBorrowTransaction(t));
     } else if (filters.source === "regular") {
-      result = result.filter((t) => !t.notes.includes("(Lend & Borrow)"));
+      result = result.filter((t) => !isLendBorrowTransaction(t));
     }
 
     if (filters.type !== "all") {
