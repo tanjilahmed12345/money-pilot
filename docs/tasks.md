@@ -55,6 +55,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
+  HELD INTEGRATION: local branch `t40-held` = t40a-schema + T40c + T40d + T40e + T40f + T40g (all approved; 2517 tests green). Push only after the owner confirms migration 7 ran.
   Spec: [docs/specs/accounts.md](specs/accounts.md). Broken into T40a to T40n below (planned 2026-12-01).
   Rollout gate (decision in spec): ONLY the migration directory and the db-runbook entry from T40a are pushed
   immediately. Everything else (including the `schema.prisma` change, because the generated client selects every
@@ -78,7 +79,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40e IN_REVIEW Recurring carries accounts (server). Coder: backend-developer. Depends: T40d. Spec: accounts.md "API" (recurring). [Approved; held on local branch worktree-agent-a6ba594fdb2a8239c until migration 7 confirmed.]
     - Acceptance: recurring create/update routes accept and verify `accountId`/`toAccountId` (same rules as transactions); `applyRecurring` copies both onto each occurrence, falling back to the default active account when the stored one is archived or missing; deterministic occurrence ids unchanged; idempotency and claim logic untouched.
     - Tests: extend `recurring-apply.test.ts` and route tests (account copied, archived fallback, transfer recurring copies destination, replay creates no duplicates); pglite replay check (recorded).
-  - T40f IN_PROGRESS Lend/borrow pair carries an account (server). Coder: backend-developer. Depends: T40d. Spec: accounts.md "API" (lend/borrow).
+  - T40f IN_REVIEW Lend/borrow pair carries an account (server). Coder: backend-developer. Depends: T40d. Spec: accounts.md "API" (lend/borrow). [Approved; held.]
     - Acceptance: `lendBorrowCreateSchema`/`UpdateSchema` accept optional `accountId`; `createLendBorrowWithPair` writes it (default when omitted) onto the paired Transaction; update patches the pair's `accountId` only when given (legacy-pair path included); no column added to `LendBorrowTransaction`; `pairedTransactionPatch` semantics for other fields unchanged; ownership verified inside the existing `$transaction`.
     - Tests: extend `lend-borrow.test.ts` and `lend-borrow-pair.test.ts`; foreign account rejected; pglite check of create/update/delete pair (recorded).
   - T40g IN_REVIEW Store: accounts slice, hydration, `AccountSelect`. Coder: frontend-developer. Depends: T40c, T40d (server pushed). Spec: accounts.md "UI". [Approved; held on local branch worktree-agent-aa7e36121a288c422 (e9596e6) until migration 7 confirmed. Follow-ups: AccountSelect DOM test after rebase on main (happy-dom); edit forms treat value resolved from null as unchanged.]
