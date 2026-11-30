@@ -10,38 +10,63 @@ export interface NavItem {
 }
 
 export interface NavSection {
+  /** Stable key, also used to build element ids for the section heading. */
+  id: string;
   title: string;
   items: NavItem[];
 }
 
-/** Grouped navigation shown in the desktop sidebar and the mobile slide-over ("More"). */
+/**
+ * Grouped navigation shown in the desktop sidebar and the mobile slide-over ("More"): six sections,
+ * twelve pages. Section order and item order are the display order. URLs are unchanged by the grouping.
+ * T40 will add an Accounts page, under Money or Wealth.
+ */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    title: "Overview",
+    id: "home",
+    title: "Home",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
-      { href: "/analytics", label: "Analytics", icon: "BarChart3" },
       { href: "/calendar", label: "Calendar", icon: "CalendarDays" },
     ],
   },
   {
-    title: "Finance",
+    id: "money",
+    title: "Money",
     items: [
       { href: "/transactions", label: "Transactions", icon: "ArrowLeftRight" },
-      { href: "/budget", label: "Budget", icon: "Wallet" },
       { href: "/recurring", label: "Recurring", icon: "Repeat" },
+      { href: "/import", label: "Import CSV", icon: "Upload" },
+    ],
+  },
+  {
+    id: "plan",
+    title: "Plan",
+    items: [
+      { href: "/budget", label: "Budget", icon: "Wallet" },
       { href: "/goals", label: "Goals", icon: "Target" },
+    ],
+  },
+  {
+    id: "wealth",
+    title: "Wealth",
+    items: [
       { href: "/net-worth", label: "Net Worth", icon: "TrendingUp" },
       { href: "/lend-borrow", label: "Lend & Borrow", icon: "HandCoins" },
     ],
   },
   {
-    title: "Tools",
+    id: "insights",
+    title: "Insights",
     items: [
+      { href: "/analytics", label: "Analytics", icon: "BarChart3" },
       { href: "/reports", label: "Reports", icon: "FileText" },
-      { href: "/import", label: "Import CSV", icon: "Upload" },
-      { href: "/settings", label: "Settings", icon: "Settings" },
     ],
+  },
+  {
+    id: "settings",
+    title: "Settings",
+    items: [{ href: "/settings", label: "Settings", icon: "Settings" }],
   },
 ];
 

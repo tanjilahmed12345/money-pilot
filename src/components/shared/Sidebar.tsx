@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/utils";
 import { Logo } from "@/components/ui/Logo";
@@ -17,6 +17,8 @@ interface SidebarProps {
 export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const pathname = usePathname();
   const mobileMenuRef = useRef<HTMLElement>(null);
+  // The nav renders twice (desktop aside and mobile slide-over), so heading ids need a per-copy prefix.
+  const uid = useId();
   // The slide-over menu behaves as a modal dialog: focus trap, Escape, scroll lock, focus return.
   useDialogA11y(mobileOpen, onMobileClose, mobileMenuRef);
 
@@ -32,7 +34,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     return () => mql.removeEventListener("change", onChange);
   }, [mobileOpen, onMobileClose]);
 
-  const sidebarContent = (
+  const renderContent = (variant: "desktop" | "mobile") => (
     <>
       {/* Logo */}
       <Link href="/dashboard" onClick={onMobileClose} className="flex items-center gap-3 px-5 h-16 border-b border-[var(--border)] shrink-0 hover:bg-[var(--accent)] transition-colors">
@@ -43,40 +45,44 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       {/* Nav sections */}
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         {NAV_SECTIONS.map((section) => (
-          <div key={section.title}>
-            <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+          <div key={section.id}>
+            <h2
+              id={`${uid}-${variant}-${section.id}`}
+              className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]"
+            >
               {section.title}
-            </p>
-            <div className="space-y-0.5">
+            </h2>
+            <ul aria-labelledby={`${uid}-${variant}-${section.id}`} className="space-y-0.5">
               {section.items.map((item) => {
                 const active = isActiveRoute(pathname, item.href);
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={onMobileClose}
-                    className={cn(
-                      "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 relative",
-                      active
-                        ? "bg-[var(--primary)]/10 text-[var(--primary)]"
-                        : "text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                    )}
-                  >
-                    {active && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--primary)]" />
-                    )}
-                    <span aria-hidden="true" className={cn(
-                      "transition-colors",
-                      active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
-                    )}>
-                      {NAV_ICONS[item.icon]}
-                    </span>
-                    {item.label}
-                  </Link>
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={onMobileClose}
+                      className={cn(
+                        "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 relative",
+                        active
+                          ? "bg-[var(--primary)]/10 text-[var(--primary)]"
+                          : "text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+                      )}
+                    >
+                      {active && (
+                        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--primary)]" />
+                      )}
+                      <span aria-hidden="true" className={cn(
+                        "transition-colors",
+                        active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
+                      )}>
+                        {NAV_ICONS[item.icon]}
+                      </span>
+                      {item.label}
+                    </Link>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
         ))}
       </nav>
@@ -87,7 +93,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-60 border-r border-[var(--border)] bg-[var(--sidebar)] h-screen fixed left-0 top-0 z-30">
-        {sidebarContent}
+        {renderContent("desktop")}
       </aside>
 
       {/* Mobile Sidebar Overlay */}
@@ -106,7 +112,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             tabIndex={-1}
             className="relative flex flex-col w-72 max-w-[80vw] h-full bg-[var(--sidebar)] border-r border-[var(--border)] shadow-2xl outline-none animate-[slideIn_0.2s_ease-out]"
           >
-            {sidebarContent}
+            {renderContent("mobile")}
           </aside>
         </div>
       )}

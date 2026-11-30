@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BOTTOM_NAV,
@@ -23,10 +25,66 @@ const key = (over: Partial<ShortcutEventLike> = {}): ShortcutEventLike => ({
 describe("nav config", () => {
   const allHrefs = NAV_SECTIONS.flatMap((s) => s.items.map((i) => i.href));
 
-  it("keeps every page reachable from the grouped menu, without duplicates", () => {
+  const ROUTES = [
+    "/dashboard",
+    "/calendar",
+    "/transactions",
+    "/recurring",
+    "/import",
+    "/budget",
+    "/goals",
+    "/net-worth",
+    "/lend-borrow",
+    "/analytics",
+    "/reports",
+    "/settings",
+  ];
+
+  it("lists every route exactly once, with no duplicates", () => {
     expect(allHrefs).toHaveLength(12);
     expect(new Set(allHrefs).size).toBe(allHrefs.length);
+    expect([...allHrefs].sort()).toEqual([...ROUTES].sort());
     expect(allHrefs.every((h) => h.startsWith("/"))).toBe(true);
+  });
+
+  it("has six sections in order: Home, Money, Plan, Wealth, Insights, Settings", () => {
+    expect(NAV_SECTIONS.map((s) => s.title)).toEqual(["Home", "Money", "Plan", "Wealth", "Insights", "Settings"]);
+    expect(new Set(NAV_SECTIONS.map((s) => s.id)).size).toBe(NAV_SECTIONS.length);
+  });
+
+  it("groups the pages as specified, in display order", () => {
+    expect(Object.fromEntries(NAV_SECTIONS.map((s) => [s.title, s.items.map((i) => i.href)]))).toEqual({
+      Home: ["/dashboard", "/calendar"],
+      Money: ["/transactions", "/recurring", "/import"],
+      Plan: ["/budget", "/goals"],
+      Wealth: ["/net-worth", "/lend-borrow"],
+      Insights: ["/analytics", "/reports"],
+      Settings: ["/settings"],
+    });
+  });
+
+  it("gives every item a label and an icon, and no section is empty", () => {
+    for (const s of NAV_SECTIONS) {
+      expect(s.items.length).toBeGreaterThan(0);
+      for (const i of s.items) {
+        expect(i.label.trim().length).toBeGreaterThan(0);
+        expect(i.icon.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("keeps URLs unchanged: every nav href still has its page file", () => {
+    for (const h of allHrefs) expect(existsSync(join(process.cwd(), "src/app", h, "page.tsx"))).toBe(true);
+  });
+
+  it("leaves the bottom nav as Home, Transactions, quick add, Budget, More", () => {
+    expect(BOTTOM_NAV).toEqual([
+      { kind: "link", href: "/dashboard", label: "Home", icon: "LayoutDashboard" },
+      { kind: "link", href: "/transactions", label: "Transactions", icon: "ArrowLeftRight" },
+      { kind: "quick-add", label: "Add transaction" },
+      { kind: "link", href: "/budget", label: "Budget", icon: "Wallet" },
+      { kind: "more", label: "More" },
+    ]);
   });
 
   it("has exactly five bottom slots with quick add in the centre and More last", () => {
