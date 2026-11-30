@@ -91,7 +91,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40i IN_PROGRESS TransactionForm, list and filter. Coder: frontend-developer. Depends: T40g, T40d. Spec: accounts.md "UI".
     - Acceptance: form shows account picker (default preselected); Transfer shows From/To pickers with validation (both required, different), hides Category (stores `cat-others`), edit prefills, type switch away from transfer clears `toAccountId`; list rows show an account chip and "bKash -> Cash" for transfers and "Transfer (no destination)" for legacy ones; `TransactionFilters` account select and `useFilteredTransactions` account filter match resolved from OR to; locked lend/borrow rows unchanged.
     - Tests: `useFilteredTransactions` account filter cases (null account resolves to default, transfer matches either side); form validation helper unit tests.
-  - T40j PLANNED Dashboard balances. Coder: frontend-developer. Depends: T40h. Spec: accounts.md "UI".
+  - T40j IN_PROGRESS Dashboard balances. Coder: frontend-developer. Depends: T40h. Spec: accounts.md "UI".
     - Acceptance: "Total Balance" stat card uses the sum of active account balances (legacy income minus expense when no active account); new `AccountBalances` card lists active accounts with balances and links to `/accounts`; monthly income/expense/savings-rate cards unchanged and still exclude transfers.
     - Tests: stat computation helper unit-tested including a transfer (total unchanged) and opening balance.
   - T40k IN_REVIEW CSV import account picker and demo-data regression. Coder: frontend-developer. Depends: T40d, T40g. Spec: accounts.md "Compatibility". [Approved; merged into t40-held.]
