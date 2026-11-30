@@ -83,7 +83,7 @@ describe("formatCurrencyShort", () => {
     expect(formatCurrencyShort(120000, "৳")).toBe("৳1.2L");
     expect(formatCurrencyShort(3400000, "৳")).toBe("৳34L");
     expect(formatCurrencyShort(34000000, "৳")).toBe("৳3.4Cr");
-    expect(formatCurrencyShort(1e10, "৳")).toBe("৳1000Cr");
+    expect(formatCurrencyShort(1e10, "৳")).toBe("৳1,000Cr");
   });
 
   it("uses K, M, B and T for $ and €", () => {
@@ -104,6 +104,31 @@ describe("formatCurrencyShort", () => {
     expect(formatCurrencyShort(-120000, "৳")).toBe("-৳1.2L");
     expect(formatCurrencyShort(-1500, "$")).toBe("-$1.5K");
     expect(formatCurrencyShort(-0.2, "$")).toBe("$0");
+  });
+
+  it("promotes at the sub-1K rounding boundary", () => {
+    expect(formatCurrencyShort(999.5, "৳")).toBe("৳1K");
+    expect(formatCurrencyShort(999.5, "$")).toBe("$1K");
+    expect(formatCurrencyShort(999.49, "৳")).toBe("৳999");
+    expect(formatCurrencyShort(999.9, "€")).toBe("€1K");
+    expect(formatCurrencyShort(-999.5, "৳")).toBe("-৳1K");
+    expect(formatCurrencyShort(0.5, "৳")).toBe("৳1");
+    expect(formatCurrencyShort(0.4, "৳")).toBe("৳0");
+  });
+
+  it("promotes the other unit boundaries too", () => {
+    expect(formatCurrencyShort(999999999, "$")).toBe("$1B");
+    expect(formatCurrencyShort(999999999999, "$")).toBe("$1T");
+    expect(formatCurrencyShort(99999999, "৳")).toBe("৳10Cr");
+  });
+
+  it("groups the largest unit for very large values", () => {
+    expect(formatCurrencyShort(1e12, "৳")).toBe("৳1,00,000Cr");
+    expect(formatCurrencyShort(1.5e12, "৳")).toBe("৳1,50,000Cr");
+    expect(formatCurrencyShort(-1e12, "৳")).toBe("-৳1,00,000Cr");
+    expect(formatCurrencyShort(1e12, "$")).toBe("$1T");
+    expect(formatCurrencyShort(1e15, "$")).toBe("$1,000T");
+    expect(formatCurrencyShort(2.5e15, "€")).toBe("€2,500T");
   });
 
   it("handles non-finite input", () => {

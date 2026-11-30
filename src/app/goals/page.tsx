@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressRing } from "@/components/ui/ProgressRing";
-import { validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
+import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getDaysRemaining(deadline: string): number | null {
@@ -104,7 +104,7 @@ export default function GoalsPage() {
   const openEdit = (g: SavingsGoal) => {
     setEditItem(g);
     setName(g.name);
-    setTargetAmount(String(g.targetAmount));
+    setTargetAmount(amountToInput(g.targetAmount));
     setIcon(g.icon);
     setColor(g.color);
     setDeadline(g.deadline);

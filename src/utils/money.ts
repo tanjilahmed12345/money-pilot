@@ -54,43 +54,67 @@ interface ShortUnit {
   suffix: string;
 }
 
-// Largest first. BDT counts in thousands, lakh (1e5) and crore (1e7).
+// Smallest first; the first entry is the plain whole-number range. BDT counts in thousands,
+// lakh (1e5) and crore (1e7); the others in thousands, millions, billions and trillions.
 const BDT_UNITS: ShortUnit[] = [
-  { size: 1e7, suffix: "Cr" },
-  { size: 1e5, suffix: "L" },
+  { size: 1, suffix: "" },
   { size: 1e3, suffix: "K" },
+  { size: 1e5, suffix: "L" },
+  { size: 1e7, suffix: "Cr" },
 ];
 const INTL_UNITS: ShortUnit[] = [
-  { size: 1e12, suffix: "T" },
-  { size: 1e9, suffix: "B" },
-  { size: 1e6, suffix: "M" },
+  { size: 1, suffix: "" },
   { size: 1e3, suffix: "K" },
+  { size: 1e6, suffix: "M" },
+  { size: 1e9, suffix: "B" },
+  { size: 1e12, suffix: "T" },
 ];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+const shortFormatCache = new Map<string, Intl.NumberFormat>();
+
+/** Grouped number with at most one decimal, so the top unit reads `1,00,000Cr` / `1,000T`. */
+function shortNumber(locale: string, n: number): string {
+  let fmt = shortFormatCache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    shortFormatCache.set(locale, fmt);
+  }
+  return fmt.format(n);
+}
+
 /**
  * Short money for chart axes and tight cells: ৳1.2L, ৳3.4Cr, ৳12K for BDT; $1.2K, $3.4M for
  * the others. Values under 1,000 are shown as whole numbers (৳950). One decimal at most,
- * trailing ".0" dropped.
+ * trailing ".0" dropped. A value that rounds up to the next unit is promoted: 999.5 is "৳1K",
+ * 99,999 is "৳1L". The largest unit (Cr for BDT, T for the others) is grouped when it passes
+ * 1,000 of them: ৳1,00,000Cr for 1e12 BDT.
  */
 export function formatCurrencyShort(amount: number, currency: Currency): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const abs = Math.abs(safe);
-  const units = currency === "৳" ? BDT_UNITS : INTL_UNITS;
+  const bdt = currency === "৳";
+  const units = bdt ? BDT_UNITS : INTL_UNITS;
+  const locale = localeFor(currency);
 
-  let idx = units.findIndex((u) => abs >= u.size);
-  let body: string;
-  if (idx === -1) {
-    body = String(Math.round(abs));
-  } else {
-    // 99,999 would round to "100K"; promote to the next unit so it reads "1L".
-    while (idx > 0 && round1(abs / units[idx].size) * units[idx].size >= units[idx - 1].size) {
-      idx -= 1;
+  const rounded = (level: number) =>
+    level === 0 ? Math.round(abs) : round1(abs / units[level].size) * units[level].size;
+
+  let level = 0;
+  for (let i = units.length - 1; i > 0; i--) {
+    if (abs >= units[i].size) {
+      level = i;
+      break;
     }
-    const unit = units[idx];
-    body = `${round1(abs / unit.size)}${unit.suffix}`;
   }
+  // Rounding can reach the next unit (99,999 -> "100K"); promote so it reads "1L".
+  while (level < units.length - 1 && rounded(level) >= units[level + 1].size) level += 1;
+
+  const body =
+    level === 0
+      ? String(Math.round(abs))
+      : `${shortNumber(locale, round1(abs / units[level].size))}${units[level].suffix}`;
   const negative = safe < 0 && body !== "0";
   return `${negative ? "-" : ""}${currency}${body}`;
 }

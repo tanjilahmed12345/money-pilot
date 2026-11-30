@@ -2,7 +2,7 @@ import Papa from "papaparse";
 import { Transaction, TransactionType, Category } from "@/types";
 import { matchCategory } from "./auto-categorize";
 import { todayLocal, toLocalDateString } from "@/utils/dates";
-import { LIMITS, isRealDate } from "./validation-rules";
+import { LIMITS, isRealDate, roundMoney } from "./validation-rules";
 
 export interface CsvRow {
   id: string;
@@ -10,7 +10,7 @@ export interface CsvRow {
   description: string;
   /** Amount as written in the file. */
   rawAmount: string;
-  /** Absolute value of rawAmount; NaN when rawAmount holds no number. */
+  /** Absolute value of rawAmount rounded to 2 decimals; NaN when rawAmount holds no number. */
   amount: number;
   type: TransactionType;
   categoryId: string;
@@ -140,6 +140,7 @@ export function parseDate(raw: string, order: DateOrder = DEFAULT_DATE_ORDER): s
 
 const SCIENTIFIC = /\d\s*e\s*[+-]?\s*\d/i;
 const US_GROUPED = /^\d{1,3}(,\d{3})*(\.\d+)?$/; // 1,234.50  1,234,567  1.234  12
+const IN_GROUPED = /^\d{1,3}(,\d{2})+,\d{3}(\.\d+)?$/; // 1,23,456.50  12,34,567 (en-IN lakh/crore)
 const EU_GROUPED = /^\d{1,3}(\.\d{3})*,\d{1,2}$/; // 1.234,50  12,5
 const EU_THOUSANDS_ONLY = /^\d{1,3}(\.\d{3}){2,}$/; // 1.234.567
 const PLAIN = /^(\d+\.?\d*|\.\d+)$/; // 1234  1234.5  12.  .5
@@ -151,6 +152,13 @@ const CURRENCY_SUFFIX = /\s*[A-Za-z৳$€£₹][A-Za-z৳$€£₹.\s]*$/; // 5
 /**
  * Amount text to a signed number, or NaN when it is not a number we can read with confidence.
  *
+ * This is the lenient CSV parser. It differs from the form parser, sanitizeAmountInput in
+ * utils/amount-input.ts: the form field takes no sign and no currency words (a typed or pasted
+ * "-5" is rejected there, and only a leading symbol or Tk/BDT is stripped), because a form amount
+ * is always positive and the type is chosen separately. A bank file carries signs, parentheses,
+ * currency words and European separators, so this parser accepts them and the caller takes the
+ * absolute value (parseAmount) or the sign (parseSignedAmount).
+ *
  * Policy, in order:
  * - Parentheses and a leading or trailing currency word or symbol are dropped, including the dot
  *   of an abbreviation: "Tk. 500", "Rs.1,200", "৳1,200", "500 BDT" and "(500.00)" all work.
@@ -160,6 +168,9 @@ const CURRENCY_SUFFIX = /\s*[A-Za-z৳$€£₹][A-Za-z৳$€£₹.\s]*$/; // 5
  * - Separators: a single dot is a decimal point ("1.5", "1.234" is 1.234). Commas followed by
  *   exactly 3 digits are thousands ("1,234", "1,234,567", "1,234.50"). A trailing comma followed
  *   by 1-2 digits is a decimal comma ("12,50"), with dots as thousands ("1.234,50", "1.234.567").
+ * - Indian (en-IN) grouping is accepted when it matches the pattern exactly: a first group of 1-3
+ *   digits, then 2-digit groups, then a final 3-digit group ("1,23,456.50", "12,34,567",
+ *   "৳1,23,456.50"). "12,34,56" and "1,234,56" are NaN.
  * - Everything else is NaN, for example "1,50.00", "1,2345", "12,345,67", "1.234,567", "1.2.3".
  *   These are guesses we refuse to make; the row becomes an error the user can fix.
  */
@@ -189,7 +200,7 @@ export function parseSignedAmount(raw: string): number {
     s = s.replace(/\s/g, "");
   }
   let value: number;
-  if (US_GROUPED.test(s)) value = parseFloat(s.replace(/,/g, ""));
+  if (US_GROUPED.test(s) || IN_GROUPED.test(s)) value = parseFloat(s.replace(/,/g, ""));
   else if (EU_GROUPED.test(s)) value = parseFloat(s.replace(/\./g, "").replace(",", "."));
   else if (EU_THOUSANDS_ONLY.test(s)) value = parseFloat(s.replace(/\./g, ""));
   else if (PLAIN_COMMA_DECIMAL.test(s)) value = parseFloat(s.replace(",", "."));
@@ -203,7 +214,11 @@ export function parseAmount(raw: string): number {
   return Math.abs(parseSignedAmount(raw));
 }
 
-/** Why the server would reject this row, or an empty list. Mirrors transactionCreateSchema. */
+/**
+ * Why the server would reject this row, or an empty list. Mirrors transactionCreateSchema. The
+ * amount is checked after rounding to 2 decimals (the server rounds too), so "12.345" is fine
+ * and "0.004" is "must be greater than 0".
+ */
 export function validateCsvRow(
   row: Pick<CsvRow, "date" | "description" | "amount" | "categoryId" | "notes">
 ): string[] {
@@ -218,9 +233,10 @@ export function validateCsvRow(
   const title = row.description.trim();
   if (title.length === 0) errors.push("Description is required");
   else if (title.length > LIMITS.title) errors.push(`Description is longer than ${LIMITS.title} characters`);
-  if (!Number.isFinite(row.amount)) errors.push("Amount is not a number");
-  else if (row.amount <= 0) errors.push("Amount must be greater than 0");
-  else if (row.amount > LIMITS.maxAmount) errors.push("Amount is too large");
+  const amount = roundMoney(row.amount);
+  if (!Number.isFinite(amount)) errors.push("Amount is not a number");
+  else if (amount <= 0) errors.push("Amount must be greater than 0");
+  else if (amount > LIMITS.maxAmount) errors.push("Amount is too large");
   if (!row.categoryId || row.categoryId.length > LIMITS.categoryRef) errors.push("Category is invalid");
   if (row.notes !== undefined && row.notes.trim().length > LIMITS.notes) {
     errors.push(`Notes are longer than ${LIMITS.notes} characters`);
@@ -252,7 +268,7 @@ export function buildExistingKeys(existing: Transaction[]): Set<string> {
  */
 export function updateCsvRow(row: CsvRow, patch: RowPatch, existingKeys?: ReadonlySet<string>): CsvRow {
   const next: CsvRow = { ...row, ...patch };
-  if (patch.rawAmount !== undefined) next.amount = parseAmount(patch.rawAmount);
+  if (patch.rawAmount !== undefined) next.amount = roundMoney(parseAmount(patch.rawAmount));
   next.errors = validateCsvRow(next);
   if (existingKeys) next.isDuplicate = existingKeys.has(duplicateKey(next.date, next.amount, next.description));
   const auto = patch.selected === undefined;
@@ -386,7 +402,7 @@ export function parseCsv(
           // Unrecognised dates are kept as written so the preview can show and flag them.
           const date = parseDateStrict(dateRaw, dateOrder) ?? dateRaw;
           const signed = parseSignedAmount(rawAmount);
-          const amount = Math.abs(signed);
+          const amount = roundMoney(Math.abs(signed)); // 2 decimals, like the server
 
           // The export's Type column wins over the sign of the amount, which carries no type;
           // after that a Debit/Credit column decides, then keywords in the description.

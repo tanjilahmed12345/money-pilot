@@ -18,7 +18,7 @@ import {
   RecurringTag,
   TransactionType,
 } from "@prisma/client";
-import { LIMITS, isRealDate } from "./validation-rules";
+import { LIMITS, isRealDate, roundMoney } from "./validation-rules";
 
 // ─── Limits ────────────────────────────────────────────────
 
@@ -30,10 +30,17 @@ export { LIMITS, isRealDate };
 
 const text = (max: number, min = 1) => z.string().trim().min(min).max(max);
 
-/** Positive money amount: 0 < n <= 1e12. */
-const positiveAmount = z.number().gt(0).lte(LIMITS.maxAmount);
-/** Non-negative money amount: 0 <= n <= 1e12. */
-const nonNegativeAmount = z.number().gte(0).lte(LIMITS.maxAmount);
+/**
+ * Money amounts keep at most 2 decimals: the value is rounded to 2 dp first (so an older client
+ * or a stored 12.345 does not fail), then range-checked. A value that rounds to 0 (0.004) fails
+ * the positive check.
+ */
+const roundedNumber = z.number().transform(roundMoney);
+
+/** Positive money amount: 0 < n <= 1e12, rounded to 2 decimals. */
+const positiveAmount = roundedNumber.pipe(z.number().gt(0).lte(LIMITS.maxAmount));
+/** Non-negative money amount: 0 <= n <= 1e12, rounded to 2 decimals. */
+const nonNegativeAmount = roundedNumber.pipe(z.number().gte(0).lte(LIMITS.maxAmount));
 
 const dateString = z.string().refine(isRealDate, "Must be a real date in YYYY-MM-DD format");
 
@@ -201,7 +208,7 @@ export const savingsGoalUpdateSchema = z
  * tabs cannot overwrite each other's deposits. Zero is a harmless no-op and is allowed.
  */
 export const savingsGoalAdjustSchema = z.strictObject({
-  delta: z.number().finite().gte(-LIMITS.maxAmount).lte(LIMITS.maxAmount),
+  delta: roundedNumber.pipe(z.number().gte(-LIMITS.maxAmount).lte(LIMITS.maxAmount)),
 });
 
 // ─── Assets & liabilities ──────────────────────────────────

@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
+import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import {
@@ -115,7 +115,7 @@ export default function RecurringPage() {
 
   const openEdit = (r: RecurringTransaction) => {
     setEditItem(r);
-    setTitle(r.title); setAmount(String(r.amount)); setType(r.type);
+    setTitle(r.title); setAmount(amountToInput(r.amount)); setType(r.type);
     setCategory(r.category); setNotes(r.notes); setFrequency(r.frequency);
     setStartDate(r.startDate || todayLocal());
     setTag(r.tag || "other");

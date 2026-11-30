@@ -14,7 +14,7 @@ import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName } from "@/utils";
+import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 const NetWorthChart = dynamic(
@@ -103,7 +103,7 @@ export default function NetWorthPage() {
   };
   const openEditAsset = (a: Asset) => {
     setErrors({});
-    setEditAsset(a); setName(a.name); setAmount(String(a.amount)); setAssetType(a.type);
+    setEditAsset(a); setName(a.name); setAmount(amountToInput(a.amount)); setAssetType(a.type);
     setAssetModal(true);
   };
   const saveAsset = () => {
@@ -128,7 +128,7 @@ export default function NetWorthPage() {
   };
   const openEditLiability = (l: Liability) => {
     setErrors({});
-    setEditLiability(l); setName(l.name); setAmount(String(l.amount)); setLiabilityType(l.type);
+    setEditLiability(l); setName(l.name); setAmount(amountToInput(l.amount)); setLiabilityType(l.type);
     setLiabilityModal(true);
   };
   const saveLiability = () => {

@@ -7,13 +7,21 @@ import { LendBorrowTransaction, LendBorrowType, Currency } from "@/types";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { Select } from "@/components/ui/Select";
-import { formatCurrency, formatDate, todayLocal } from "@/utils";
+import { amountToInput, focusFirstInvalid, formatCurrency, formatDate, todayLocal, validateAmount } from "@/utils";
 import { FALLBACK_CATEGORY_ID, pairedTransactionId } from "@/lib/lend-borrow-pair";
 
 const METHODS = ["Cash", "Bank", "bKash", "Nagad", "Other"];
+
+/** Field ids in visual order, so a failed save focuses the first invalid field. */
+const FIELD_IDS = {
+  person: "lb-person",
+  amount: "lb-amount",
+  method: "lb-method-custom",
+};
 
 // ─── Person summary ──────────────────────────────────────────
 interface PersonSummary {
@@ -126,7 +134,7 @@ export default function LendBorrowPage() {
 
   const openEdit = (t: LendBorrowTransaction) => {
     setEditItem(t);
-    setPerson(t.person); setAmount(String(t.amount)); setType(t.type);
+    setPerson(t.person); setAmount(amountToInput(t.amount)); setType(t.type);
     const isPreset = METHODS.includes(t.method);
     setMethod(isPreset ? t.method : "Other");
     setCustomMethod(isPreset ? "" : t.method);
@@ -141,17 +149,20 @@ export default function LendBorrowPage() {
   const validate = () => {
     const e: Record<string, string> = {};
     if (!person.trim()) e.person = "Person name is required";
-    if (!amount || Number(amount) <= 0) e.amount = "Amount must be positive";
+    const parsed = validateAmount(amount);
+    if (!parsed.ok) e.amount = parsed.error;
     if (method === "Other" && !customMethod.trim()) e.method = "Enter payment method";
     setErrors(e);
-    return Object.keys(e).length === 0;
+    focusFirstInvalid(e, FIELD_IDS);
+    return Object.keys(e).length === 0 && parsed.ok ? parsed.value : null;
   };
 
   const handleSave = useCallback(() => {
-    if (!validate()) return;
+    const validAmount = validate();
+    if (validAmount === null) return;
     const data = {
       person: person.trim(),
-      amount: Number(amount),
+      amount: validAmount,
       type,
       method: method === "Other" ? customMethod.trim() : method,
       date,
@@ -174,7 +185,7 @@ export default function LendBorrowPage() {
   const handleSettle = (p: PersonSummary) => {
     const settleType: LendBorrowType = p.net > 0 ? "borrowed" : "lent";
     openAdd(p.name, settleType);
-    setAmount(String(Math.abs(p.net)));
+    setAmount(amountToInput(Math.abs(p.net)));
     setNote("Settlement");
   };
 
@@ -185,13 +196,13 @@ export default function LendBorrowPage() {
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Lent</p>
           <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--success)] tabular-nums">
-            {formatCurrency(totalLent, currency)}
+            {formatCurrency(totalLent, currency, { compact: true })}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Borrowed</p>
           <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--destructive)] tabular-nums">
-            {formatCurrency(totalBorrowed, currency)}
+            {formatCurrency(totalBorrowed, currency, { compact: true })}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
@@ -199,7 +210,7 @@ export default function LendBorrowPage() {
           <p className={`mt-1 text-lg sm:text-xl font-bold tabular-nums ${
             netBalance > 0 ? "text-[var(--success)]" : netBalance < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
           }`}>
-            {netBalance > 0 ? "+" : ""}{formatCurrency(netBalance, currency)}
+            {netBalance > 0 ? "+" : ""}{formatCurrency(netBalance, currency, { compact: true })}
           </p>
         </div>
       </div>
@@ -280,7 +291,7 @@ export default function LendBorrowPage() {
                 <p className={`text-sm font-bold tabular-nums ${
                   p.net > 0 ? "text-[var(--success)]" : p.net < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
                 }`}>
-                  {p.net > 0 ? "+" : ""}{formatCurrency(p.net, currency)}
+                  {p.net > 0 ? "+" : ""}{formatCurrency(p.net, currency, { compact: true })}
                 </p>
                 <p className="text-[11px] text-[var(--muted-foreground)]">
                   {p.net > 0 ? "will receive" : p.net < 0 ? "you owe" : "settled"}
@@ -313,8 +324,11 @@ export default function LendBorrowPage() {
         <div className="space-y-4">
           {/* Person — input with suggestions */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[var(--foreground)]">Person</label>
+            <label htmlFor={FIELD_IDS.person} className="text-sm font-medium text-[var(--foreground)]">Person</label>
             <input
+              id={FIELD_IDS.person}
+              aria-invalid={errors.person ? true : undefined}
+              aria-describedby={errors.person ? "lb-person-error" : undefined}
               list="person-suggestions"
               value={person}
               onChange={(e) => setPerson(e.target.value)}
@@ -324,12 +338,20 @@ export default function LendBorrowPage() {
             <datalist id="person-suggestions">
               {knownPersons.map((p) => <option key={p} value={p} />)}
             </datalist>
-            {errors.person && <p className="text-xs text-[var(--destructive)]">{errors.person}</p>}
+            {errors.person && <p id="lb-person-error" role="alert" className="text-xs text-[var(--destructive)]">{errors.person}</p>}
           </div>
 
           {/* Amount */}
-          <Input label="Amount" id="lb-amount" type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
-          {errors.amount && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.amount}</p>}
+          <CurrencyInput
+            label="Amount"
+            id={FIELD_IDS.amount}
+            value={amount}
+            onChange={(v) => {
+              setAmount(v);
+              setErrors((prev) => (prev.amount ? { ...prev, amount: "" } : prev));
+            }}
+            error={errors.amount || undefined}
+          />
 
           {/* Type */}
           <div className="flex gap-2">
@@ -372,13 +394,17 @@ export default function LendBorrowPage() {
             </div>
             {method === "Other" && (
               <input
+                id={FIELD_IDS.method}
+                aria-label="Custom payment method"
+                aria-invalid={errors.method ? true : undefined}
+                aria-describedby={errors.method ? "lb-method-error" : undefined}
                 value={customMethod}
                 onChange={(e) => setCustomMethod(e.target.value)}
                 placeholder="Enter method..."
                 className="mt-1 w-full rounded-lg border border-[var(--input)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[var(--ring)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/20 transition-colors"
               />
             )}
-            {errors.method && <p className="text-xs text-[var(--destructive)]">{errors.method}</p>}
+            {errors.method && <p id="lb-method-error" role="alert" className="text-xs text-[var(--destructive)]">{errors.method}</p>}
           </div>
 
           {/* Category of the paired transaction (optional; defaults to Others) */}
@@ -448,8 +474,8 @@ function PersonDetail({
           <p className={`text-sm font-semibold tabular-nums ${
             person.net > 0 ? "text-[var(--success)]" : person.net < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
           }`}>
-            {person.net > 0 ? `Will receive ${formatCurrency(person.net, currency)}` :
-             person.net < 0 ? `You owe ${formatCurrency(Math.abs(person.net), currency)}` :
+            {person.net > 0 ? `Will receive ${formatCurrency(person.net, currency, { compact: true })}` :
+             person.net < 0 ? `You owe ${formatCurrency(Math.abs(person.net), currency, { compact: true })}` :
              "Settled"}
           </p>
         </div>
@@ -459,7 +485,7 @@ function PersonDetail({
       <div className="flex gap-2">
         {person.net !== 0 && (
           <Button size="sm" onClick={onSettle}>
-            Settle {formatCurrency(Math.abs(person.net), currency)}
+            Settle {formatCurrency(Math.abs(person.net), currency, { compact: true })}
           </Button>
         )}
         <Button size="sm" variant="secondary" onClick={() => onAddNew("lent")}>+ Lent</Button>
@@ -470,11 +496,11 @@ function PersonDetail({
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
           <p className="text-[11px] text-[var(--muted-foreground)]">You Lent</p>
-          <p className="text-base font-bold text-[var(--success)] tabular-nums">{formatCurrency(person.lent, currency)}</p>
+          <p className="text-base font-bold text-[var(--success)] tabular-nums">{formatCurrency(person.lent, currency, { compact: true })}</p>
         </div>
         <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
           <p className="text-[11px] text-[var(--muted-foreground)]">You Borrowed</p>
-          <p className="text-base font-bold text-[var(--destructive)] tabular-nums">{formatCurrency(person.borrowed, currency)}</p>
+          <p className="text-base font-bold text-[var(--destructive)] tabular-nums">{formatCurrency(person.borrowed, currency, { compact: true })}</p>
         </div>
       </div>
 
@@ -488,7 +514,7 @@ function PersonDetail({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <span className={`text-sm font-bold tabular-nums ${t.type === "lent" ? "text-[var(--success)]" : "text-[var(--destructive)]"}`}>
-                    {t.type === "lent" ? "+" : "-"}{formatCurrency(t.amount, currency)}
+                    {t.type === "lent" ? "+" : "-"}{formatCurrency(t.amount, currency, { compact: true })}
                   </span>
                   <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">{t.method}</span>
                 </div>

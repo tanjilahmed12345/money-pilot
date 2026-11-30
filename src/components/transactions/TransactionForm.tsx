@@ -11,7 +11,7 @@ import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { useField } from "@/components/ui/field";
 import { useToast } from "@/components/ui/Toast";
 import { matchCategory, aiCategorize } from "@/lib/auto-categorize";
-import { todayLocal, validateAmount, focusFirstInvalid, formatCurrency } from "@/utils";
+import { todayLocal, validateAmount, focusFirstInvalid, formatCurrency, amountToInput } from "@/utils";
 import { isLockedPairedTransaction, pairedIdSet } from "@/lib/lend-borrow-pair";
 
 interface TransactionFormProps {
@@ -19,7 +19,11 @@ interface TransactionFormProps {
   onClose: () => void;
 }
 
-/** Field ids in visual order, so a failed submit focuses the first invalid field. */
+/**
+ * Field ids in visual order, so a failed submit focuses the first invalid field. While the
+ * inline "new category" editor is open, its name input takes the category id (the select is
+ * not rendered), so the label and focusFirstInvalid keep pointing at a real control.
+ */
 const FIELD_IDS = {
   amount: "amount",
   title: "title",
@@ -83,7 +87,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
   useEffect(() => {
     if (editTransaction) {
       setTitle(editTransaction.title);
-      setAmount(String(editTransaction.amount));
+      setAmount(amountToInput(editTransaction.amount));
       setType(editTransaction.type);
       setCategory(editTransaction.category);
       setDate(editTransaction.date);
@@ -152,7 +156,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
     const tmpl = recurringTransactions.find((r) => r.id === id);
     if (tmpl) {
       setTitle(tmpl.title);
-      setAmount(String(tmpl.amount));
+      setAmount(amountToInput(tmpl.amount));
       setType(tmpl.type);
       setCategory(tmpl.category);
       setNotes(tmpl.notes || "");
@@ -252,7 +256,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       {/* Amount */}
       <CurrencyInput
         label="Amount"
@@ -511,6 +515,8 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
 // ─── Inline Category Picker with "Create New" ─────────────────
 
 const DEFAULT_ICON = "📁";
+const NEW_ICON_ID = "category-new-icon";
+const NEW_COLOR_LABEL_ID = "category-new-color-label";
 const PRESET_COLORS = [
   "#f97316", "#ef4444", "#ec4899", "#a855f7", "#6366f1",
   "#3b82f6", "#06b6d4", "#14b8a6", "#22c55e", "#84cc16",
@@ -607,11 +613,6 @@ function CategoryPicker({
               New
             </button>
           </div>
-          {error && (
-            <p id={field.errorId} role="alert" className="text-xs text-[var(--destructive)]">
-              {error}
-            </p>
-          )}
         </>
       ) : (
         /* Inline create form */
@@ -619,8 +620,9 @@ function CategoryPicker({
           <div className="flex gap-2">
             {/* Icon input */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Icon</label>
+              <label htmlFor={NEW_ICON_ID} className="text-[11px] font-medium text-[var(--muted-foreground)]">Icon</label>
               <input
+                id={NEW_ICON_ID}
                 type="text"
                 value={newIcon}
                 onChange={(e) => setNewIcon(e.target.value)}
@@ -631,8 +633,9 @@ function CategoryPicker({
             </div>
             {/* Name input */}
             <div className="flex-1 flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Name</label>
+              <label htmlFor={FIELD_IDS.category} className="text-[11px] font-medium text-[var(--muted-foreground)]">Name</label>
               <input
+                {...field.controlProps}
                 ref={nameInputRef}
                 type="text"
                 value={newName}
@@ -646,12 +649,14 @@ function CategoryPicker({
 
           {/* Color picker */}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-[var(--muted-foreground)]">Color</label>
-            <div className="flex flex-wrap gap-1.5">
+            <span id={NEW_COLOR_LABEL_ID} className="text-[11px] font-medium text-[var(--muted-foreground)]">Color</span>
+            <div role="group" aria-labelledby={NEW_COLOR_LABEL_ID} className="flex flex-wrap gap-1.5">
               {PRESET_COLORS.map((c) => (
                 <button
                   key={c}
                   type="button"
+                  aria-label={c}
+                  aria-pressed={newColor === c}
                   onClick={() => setNewColor(c)}
                   className="w-6 h-6 rounded-full transition-all"
                   style={{
@@ -684,6 +689,11 @@ function CategoryPicker({
             </button>
           </div>
         </div>
+      )}
+      {error && (
+        <p id={field.errorId} role="alert" className="text-xs text-[var(--destructive)]">
+          {error}
+        </p>
       )}
     </div>
   );

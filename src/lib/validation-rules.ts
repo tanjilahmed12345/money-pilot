@@ -34,3 +34,15 @@ export function isRealDate(value: string): boolean {
     dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
   );
 }
+
+/**
+ * Round a money amount to 2 decimal places (cents/paisa). The epsilon makes 1.005 round to
+ * 1.01 instead of 1 (1.005 is stored as 1.00499999999999989...). Non-finite input is returned
+ * unchanged so callers can still reject it.
+ */
+export function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) return value;
+  const sign = value < 0 ? -1 : 1;
+  const rounded = Math.round((Math.abs(value) + Number.EPSILON) * 100) / 100;
+  return rounded === 0 ? 0 : sign * rounded;
+}
