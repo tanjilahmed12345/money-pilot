@@ -168,19 +168,19 @@ export default function NetWorthPage() {
           <Card id="total-assets">
             <CardTitle>Total Assets</CardTitle>
             <CardValue className="mt-2">
-              <span className="text-[var(--success)] tabular-nums">{formatCurrency(totalAssets, currency, { compact: true })}</span>
+              <span className="text-[var(--success-text)] tabular-nums">{formatCurrency(totalAssets, currency, { compact: true })}</span>
             </CardValue>
           </Card>
           <Card id="total-liabilities">
             <CardTitle>Total Liabilities</CardTitle>
             <CardValue className="mt-2">
-              <span className="text-[var(--destructive)] tabular-nums">{formatCurrency(totalLiabilities, currency, { compact: true })}</span>
+              <span className="text-[var(--danger-text)] tabular-nums">{formatCurrency(totalLiabilities, currency, { compact: true })}</span>
             </CardValue>
           </Card>
           <Card id="net-worth-value">
             <CardTitle>Net Worth</CardTitle>
             <CardValue className="mt-2">
-              <span style={{ color: netWorth >= 0 ? "var(--success)" : "var(--destructive)" }} className="tabular-nums">
+              <span style={{ color: netWorth >= 0 ? "var(--success-text)" : "var(--danger-text)" }} className="tabular-nums">
                 {formatCurrency(Math.abs(netWorth), currency, { compact: true })}
                 {netWorth < 0 && " (negative)"}
               </span>
@@ -226,17 +226,17 @@ export default function NetWorthPage() {
                     <p className="text-sm font-medium text-[var(--card-foreground)] truncate">{a.name}</p>
                     <Badge color="#22c55e">{ASSET_OPTIONS.find((o) => o.value === a.type)?.label || a.type}</Badge>
                   </div>
-                  <span className="text-sm font-bold text-[var(--success)] tabular-nums whitespace-nowrap shrink-0">
+                  <span className="text-sm font-bold text-[var(--success-text)] tabular-nums whitespace-nowrap shrink-0">
                     {formatCurrency(a.amount, currency, { compact: true })}
                   </span>
                 </div>
                 <div className="flex items-center justify-end gap-1 mt-2 pt-2 border-t border-[var(--border)] sm:mt-0 sm:pt-0 sm:border-t-0">
-                  <Button variant="ghost" size="sm" onClick={() => openEditAsset(a)}>
+                  <Button variant="ghost" size="sm" onClick={() => openEditAsset(a)} aria-label={`Edit asset ${a.name}`} className="min-h-10 min-w-10">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                     </svg>
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => handleDeleteAsset(a.id)}>
+                  <Button variant="ghost" size="sm" onClick={() => handleDeleteAsset(a.id)} aria-label={`Delete asset ${a.name}`} className="min-h-10 min-w-10">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                       <path d="M18 6L6 18M6 6l12 12" />
                     </svg>
@@ -268,17 +268,17 @@ export default function NetWorthPage() {
                     <p className="text-sm font-medium text-[var(--card-foreground)] truncate">{l.name}</p>
                     <Badge color="#ef4444">{LIABILITY_OPTIONS.find((o) => o.value === l.type)?.label || l.type}</Badge>
                   </div>
-                  <span className="text-sm font-bold text-[var(--destructive)] tabular-nums whitespace-nowrap shrink-0">
+                  <span className="text-sm font-bold text-[var(--danger-text)] tabular-nums whitespace-nowrap shrink-0">
                     {formatCurrency(l.amount, currency, { compact: true })}
                   </span>
                 </div>
                 <div className="flex items-center justify-end gap-1 mt-2 pt-2 border-t border-[var(--border)] sm:mt-0 sm:pt-0 sm:border-t-0">
-                  <Button variant="ghost" size="sm" onClick={() => openEditLiability(l)}>
+                  <Button variant="ghost" size="sm" onClick={() => openEditLiability(l)} aria-label={`Edit liability ${l.name}`} className="min-h-10 min-w-10">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                     </svg>
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={() => handleDeleteLiability(l.id)}>
+                  <Button variant="ghost" size="sm" onClick={() => handleDeleteLiability(l.id)} aria-label={`Delete liability ${l.name}`} className="min-h-10 min-w-10">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                       <path d="M18 6L6 18M6 6l12 12" />
                     </svg>

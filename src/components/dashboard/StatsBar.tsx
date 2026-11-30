@@ -31,7 +31,7 @@ export function StatsBar() {
         <Card key={item.label} accent={item.accent} className="p-3 sm:p-4">
           <div className="flex items-center gap-1.5 mb-1">
             <span className="text-base sm:text-lg">{item.icon}</span>
-            <span className="text-[10px] sm:text-xs text-[var(--muted-foreground)] truncate">{item.label}</span>
+            <span className="text-xs text-[var(--muted-foreground)] truncate">{item.label}</span>
           </div>
           <p className="text-sm sm:text-base font-bold text-[var(--card-foreground)] truncate">{item.value}</p>
           {"sub" in item && item.sub && (

@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import { useStore } from "@/store";
 import { formatCurrency, formatCurrencyShort, getMonthlyData, getMonthName } from "@/utils";
+import { ChartFigure } from "./ChartFigure";
+import { seriesTable, summarizeSeries } from "./chart-summary";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 export function SpendingTrendChart() {
@@ -18,7 +20,19 @@ export function SpendingTrendChart() {
     return <div className="flex items-center justify-center h-[300px] text-[var(--muted-foreground)]">No data</div>;
   }
 
+  const money = (n: number) => formatCurrency(n, currency);
+  const series = [
+    { key: "expense", label: "Expense" },
+    { key: "income", label: "Income" },
+  ];
+  const points = data.map((d) => ({ label: d.name, values: { income: d.income, expense: d.expense } }));
+  const title = "Monthly spending and income trend";
+
   return (
+    <ChartFigure
+      summary={summarizeSeries(title, points, series, money)}
+      table={seriesTable(title, points, series, money)}
+    >
     <ResponsiveContainer width="100%" height={350}>
       <LineChart data={data} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -38,5 +52,6 @@ export function SpendingTrendChart() {
         <Line type="monotone" dataKey="income" stroke="var(--success)" name="Income" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
+    </ChartFigure>
   );
 }

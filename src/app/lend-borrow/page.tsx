@@ -195,20 +195,20 @@ export default function LendBorrowPage() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Lent</p>
-          <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--success)] tabular-nums">
+          <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--success-text)] tabular-nums">
             {formatCurrency(totalLent, currency, { compact: true })}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Borrowed</p>
-          <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--destructive)] tabular-nums">
+          <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--danger-text)] tabular-nums">
             {formatCurrency(totalBorrowed, currency, { compact: true })}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
           <p className="text-xs font-medium text-[var(--muted-foreground)]">Net Balance</p>
           <p className={`mt-1 text-lg sm:text-xl font-bold tabular-nums ${
-            netBalance > 0 ? "text-[var(--success)]" : netBalance < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
+            netBalance > 0 ? "text-[var(--success-text)]" : netBalance < 0 ? "text-[var(--danger-text)]" : "text-[var(--muted-foreground)]"
           }`}>
             {netBalance > 0 ? "+" : ""}{formatCurrency(netBalance, currency, { compact: true })}
           </p>
@@ -289,11 +289,11 @@ export default function LendBorrowPage() {
               </div>
               <div className="text-right shrink-0">
                 <p className={`text-sm font-bold tabular-nums ${
-                  p.net > 0 ? "text-[var(--success)]" : p.net < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
+                  p.net > 0 ? "text-[var(--success-text)]" : p.net < 0 ? "text-[var(--danger-text)]" : "text-[var(--muted-foreground)]"
                 }`}>
                   {p.net > 0 ? "+" : ""}{formatCurrency(p.net, currency, { compact: true })}
                 </p>
-                <p className="text-[11px] text-[var(--muted-foreground)]">
+                <p className="text-xs text-[var(--muted-foreground)]">
                   {p.net > 0 ? "will receive" : p.net < 0 ? "you owe" : "settled"}
                 </p>
               </div>
@@ -308,6 +308,7 @@ export default function LendBorrowPage() {
       {/* Floating Add Button */}
       <button
         onClick={() => openAdd()}
+        aria-label="Add transaction"
         className="fixed bottom-24 lg:bottom-8 right-6 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/30 hover:scale-105 active:scale-95 transition-transform"
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -338,7 +339,7 @@ export default function LendBorrowPage() {
             <datalist id="person-suggestions">
               {knownPersons.map((p) => <option key={p} value={p} />)}
             </datalist>
-            {errors.person && <p id="lb-person-error" role="alert" className="text-xs text-[var(--destructive)]">{errors.person}</p>}
+            {errors.person && <p id="lb-person-error" role="alert" className="text-xs text-[var(--danger-text)]">{errors.person}</p>}
           </div>
 
           {/* Amount */}
@@ -363,8 +364,8 @@ export default function LendBorrowPage() {
                 className={`flex-1 rounded-lg border-2 py-2.5 text-sm font-medium transition-all ${
                   type === t
                     ? t === "lent"
-                      ? "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success)]"
-                      : "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--destructive)]"
+                      ? "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success-text)]"
+                      : "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--danger-text)]"
                     : "border-[var(--border)] text-[var(--muted-foreground)]"
                 }`}
               >
@@ -404,7 +405,7 @@ export default function LendBorrowPage() {
                 className="mt-1 w-full rounded-lg border border-[var(--input)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[var(--ring)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/20 transition-colors"
               />
             )}
-            {errors.method && <p id="lb-method-error" role="alert" className="text-xs text-[var(--destructive)]">{errors.method}</p>}
+            {errors.method && <p id="lb-method-error" role="alert" className="text-xs text-[var(--danger-text)]">{errors.method}</p>}
           </div>
 
           {/* Category of the paired transaction (optional; defaults to Others) */}
@@ -459,7 +460,7 @@ function PersonDetail({
     <div className="space-y-4">
       {/* Back + person header */}
       <div className="flex items-center gap-3">
-        <button onClick={onBack} className="p-2 -ml-2 rounded-lg hover:bg-[var(--accent)] transition-colors">
+        <button onClick={onBack} aria-label="Back to all people" className="flex h-10 w-10 items-center justify-center -ml-2 rounded-lg hover:bg-[var(--accent)] transition-colors">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m15 18-6-6 6-6" />
           </svg>
@@ -472,7 +473,7 @@ function PersonDetail({
         <div className="flex-1 min-w-0">
           <p className="text-lg font-bold text-[var(--foreground)] truncate">{person.name}</p>
           <p className={`text-sm font-semibold tabular-nums ${
-            person.net > 0 ? "text-[var(--success)]" : person.net < 0 ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
+            person.net > 0 ? "text-[var(--success-text)]" : person.net < 0 ? "text-[var(--danger-text)]" : "text-[var(--muted-foreground)]"
           }`}>
             {person.net > 0 ? `Will receive ${formatCurrency(person.net, currency, { compact: true })}` :
              person.net < 0 ? `You owe ${formatCurrency(Math.abs(person.net), currency, { compact: true })}` :
@@ -495,12 +496,12 @@ function PersonDetail({
       {/* Summary row */}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
-          <p className="text-[11px] text-[var(--muted-foreground)]">You Lent</p>
-          <p className="text-base font-bold text-[var(--success)] tabular-nums">{formatCurrency(person.lent, currency, { compact: true })}</p>
+          <p className="text-xs text-[var(--muted-foreground)]">You Lent</p>
+          <p className="text-base font-bold text-[var(--success-text)] tabular-nums">{formatCurrency(person.lent, currency, { compact: true })}</p>
         </div>
         <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
-          <p className="text-[11px] text-[var(--muted-foreground)]">You Borrowed</p>
-          <p className="text-base font-bold text-[var(--destructive)] tabular-nums">{formatCurrency(person.borrowed, currency, { compact: true })}</p>
+          <p className="text-xs text-[var(--muted-foreground)]">You Borrowed</p>
+          <p className="text-base font-bold text-[var(--danger-text)] tabular-nums">{formatCurrency(person.borrowed, currency, { compact: true })}</p>
         </div>
       </div>
 
@@ -513,10 +514,10 @@ function PersonDetail({
               <div className={`w-1 h-8 rounded-full shrink-0 ${t.type === "lent" ? "bg-[var(--success)]" : "bg-[var(--destructive)]"}`} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className={`text-sm font-bold tabular-nums ${t.type === "lent" ? "text-[var(--success)]" : "text-[var(--destructive)]"}`}>
+                  <span className={`text-sm font-bold tabular-nums ${t.type === "lent" ? "text-[var(--success-text)]" : "text-[var(--danger-text)]"}`}>
                     {t.type === "lent" ? "+" : "-"}{formatCurrency(t.amount, currency, { compact: true })}
                   </span>
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">{t.method}</span>
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)]">{t.method}</span>
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="text-xs text-[var(--muted-foreground)]">{formatDate(t.date)}</span>
@@ -524,10 +525,10 @@ function PersonDetail({
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <button onClick={() => onEdit(t)} className="p-1.5 rounded-lg hover:bg-[var(--accent)] text-[var(--muted-foreground)] transition-colors">
+                <button onClick={() => onEdit(t)} aria-label="Edit entry" className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[var(--accent)] text-[var(--muted-foreground)] transition-colors">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>
                 </button>
-                <button onClick={() => onDelete(t.id)} className="p-1.5 rounded-lg hover:bg-[var(--destructive)]/10 text-[var(--destructive)] transition-colors">
+                <button onClick={() => onDelete(t.id)} aria-label="Delete entry" className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[var(--destructive)]/10 text-[var(--danger-text)] transition-colors">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /></svg>
                 </button>
               </div>

@@ -84,13 +84,13 @@ export default function CalendarPage() {
     <div className="space-y-6">
       <Card id="calendar-view">
         <div className="flex items-center justify-between mb-6">
-          <Button variant="ghost" onClick={prev}>
+          <Button variant="ghost" onClick={prev} aria-label="Previous month" className="min-h-10 min-w-10">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M15 18l-6-6 6-6" />
             </svg>
           </Button>
           <h2 className="text-lg font-semibold text-[var(--card-foreground)]">{monthName}</h2>
-          <Button variant="ghost" onClick={next}>
+          <Button variant="ghost" onClick={next} aria-label="Next month" className="min-h-10 min-w-10">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 18l6-6-6-6" />
             </svg>
@@ -99,7 +99,7 @@ export default function CalendarPage() {
 
         <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
           {WEEKDAYS.map((d) => (
-            <div key={d} className="py-1 sm:py-2 text-center text-[10px] sm:text-xs font-medium text-[var(--muted-foreground)]">
+            <div key={d} className="py-1 sm:py-2 text-center text-xs font-medium text-[var(--muted-foreground)]">
               {d}
             </div>
           ))}
@@ -130,7 +130,7 @@ export default function CalendarPage() {
               >
                 <span>{day}</span>
                 {exp > 0 && (
-                  <span className="mt-0.5 text-[10px] font-medium text-[var(--destructive)]">
+                  <span className="mt-0.5 text-xs font-medium text-[var(--danger-text)]">
                     {formatCurrencyShort(exp, currency)}
                   </span>
                 )}
@@ -173,7 +173,7 @@ export default function CalendarPage() {
                 </div>
                 <span
                   className="text-sm font-semibold"
-                  style={{ color: t.type === "transfer" ? "var(--primary)" : t.type === "income" ? "var(--success)" : "var(--destructive)" }}
+                  style={{ color: t.type === "transfer" ? "var(--primary)" : t.type === "income" ? "var(--success-text)" : "var(--danger-text)" }}
                 >
                   {t.type === "transfer" ? "↔ " : t.type === "income" ? "+" : "-"}{formatCurrency(t.amount, currency, { compact: true })}
                 </span>

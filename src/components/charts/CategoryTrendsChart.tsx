@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import { useStore } from "@/store";
 import { getCategoryMonthlyTrends } from "@/lib/anomaly";
 import { formatCurrency, formatCurrencyShort } from "@/utils";
+import { ChartFigure } from "./ChartFigure";
+import { seriesTable, summarizeSeries } from "./chart-summary";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 export function CategoryTrendsChart() {
@@ -34,11 +36,23 @@ export function CategoryTrendsChart() {
   const maxVal = Math.max(...series.flatMap((s) => s.data));
   const yMax = Math.ceil(maxVal * 1.1) || 100;
 
+  const money = (n: number) => formatCurrency(n, currency);
+  const seriesDefs = series.map((s) => ({ key: s.catId, label: s.name }));
+  const points = chartData.map((d) => ({
+    label: String(d.name),
+    values: Object.fromEntries(series.map((s) => [s.catId, Number(d[s.catId] ?? 0)])),
+  }));
+  const title = "Spending by category over the last 12 months";
+
   return (
+    <ChartFigure
+      summary={summarizeSeries(title, points, seriesDefs, money)}
+      table={seriesTable(title, points, seriesDefs, money)}
+    >
     <ResponsiveContainer width="100%" height={400}>
       <LineChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-        <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
+        <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
         <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} domain={[0, yMax]} tickFormatter={(v) => formatCurrencyShort(Number(v), currency)} width={64} />
         <Tooltip
           formatter={(value, name) => {
@@ -71,5 +85,6 @@ export function CategoryTrendsChart() {
         ))}
       </LineChart>
     </ResponsiveContainer>
+    </ChartFigure>
   );
 }

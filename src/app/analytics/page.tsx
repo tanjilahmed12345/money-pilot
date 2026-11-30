@@ -85,7 +85,7 @@ export default function AnalyticsPage() {
           {/* Anomaly alerts */}
           {anomalies.length > 0 && (
             <Card id="spending-anomalies">
-              <h2 className="text-sm font-semibold text-[var(--warning)] uppercase mb-3">
+              <h2 className="text-sm font-semibold text-[var(--warning-text)] uppercase mb-3">
                 Spending Anomalies This Month
               </h2>
               <div className="space-y-2">
@@ -173,7 +173,7 @@ export default function AnalyticsPage() {
                         <td className="px-3 py-2 text-right tabular-nums text-[var(--muted-foreground)]">
                           {formatCurrency(a.avgSpend, currency, { compact: true })}
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-[var(--destructive)]">
+                        <td className="px-3 py-2 text-right tabular-nums text-[var(--danger-text)]">
                           +{formatCurrency(a.currentSpend - a.avgSpend, currency, { compact: true })}
                         </td>
                         <td className="px-3 py-2 text-right">

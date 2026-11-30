@@ -158,7 +158,8 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         const scrollToHash = () => {
           const el = document.getElementById(hash);
           if (el) {
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
             el.style.outline = "2px solid var(--primary)";
             el.style.outlineOffset = "4px";
             el.style.borderRadius = "12px";
@@ -197,17 +198,17 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onMobileMenuToggle}
-          className="lg:hidden shrink-0 p-2 -ml-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
+          className="lg:hidden shrink-0 flex h-10 w-10 items-center justify-center -ml-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
           aria-label="Open menu"
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" />
           </svg>
         </button>
         <div className="min-w-0">
           <h1 className="text-base font-semibold text-[var(--foreground)] truncate leading-tight">{pageTitle}</h1>
           {pageSubtitle && (
-            <p className="text-[11px] text-[var(--muted-foreground)] truncate hidden sm:block">{pageSubtitle}</p>
+            <p className="text-xs text-[var(--muted-foreground)] truncate hidden sm:block">{pageSubtitle}</p>
           )}
         </div>
       </div>
@@ -216,6 +217,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       <div ref={dropdownRef} className="relative flex-1 max-w-md mx-4 hidden sm:block">
         <div className="relative">
           <svg
+            aria-hidden="true"
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]"
             width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
           >
@@ -229,9 +231,16 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
             onFocus={() => query && setOpen(true)}
             onKeyDown={handleKeyDown}
             placeholder="Search..."
+            aria-label="Search pages and settings"
+            aria-keyshortcuts="Control+K Meta+K"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open && results.length > 0}
+            aria-controls="header-search-results"
+            aria-activedescendant={open && activeIndex >= 0 ? `header-search-option-${activeIndex}` : undefined}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 py-2 pl-9 pr-20 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:border-[var(--primary)]/40 focus:bg-[var(--card)] transition-all"
           />
-          <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
+          <kbd aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
             Ctrl K
           </kbd>
         </div>
@@ -240,8 +249,9 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         {open && results.length > 0 && (
           <div className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl overflow-hidden">
             <div className="px-3 py-2 border-b border-[var(--border)]">
-              <p className="text-[11px] font-medium text-[var(--muted-foreground)] uppercase tracking-wide">Results</p>
+              <p className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">Results</p>
             </div>
+            <div id="header-search-results" role="listbox" aria-label="Search results">
             {(() => {
               let flatIndex = -1;
               return results.map((result) => (
@@ -252,6 +262,10 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                     return (
                       <button
                         key={`${result.label}-${loc.href}`}
+                        id={`header-search-option-${idx}`}
+                        role="option"
+                        aria-selected={idx === activeIndex}
+                        tabIndex={-1}
                         onClick={() => navigate(loc.href)}
                         className={`flex items-center gap-3 w-full px-3 py-2.5 text-left text-sm transition-colors ${
                           idx === activeIndex
@@ -263,7 +277,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                           <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
                         </svg>
                         <span className="flex-1 truncate font-medium">{result.label}</span>
-                        <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                        <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${
                           idx === activeIndex
                             ? "bg-white/20 text-[var(--primary-foreground)]"
                             : "bg-[var(--muted)] text-[var(--muted-foreground)]"
@@ -276,11 +290,12 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                 </div>
               ));
             })()}
+            </div>
           </div>
         )}
 
         {open && query.trim() && results.length === 0 && (
-          <div className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 text-center text-sm text-[var(--muted-foreground)]">
+          <div role="status" className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 text-center text-sm text-[var(--muted-foreground)]">
             No results for &ldquo;{query}&rdquo;
           </div>
         )}
@@ -291,10 +306,10 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         {/* Mobile search trigger */}
         <button
           onClick={() => { inputRef.current?.focus(); setOpen(true); }}
-          className="sm:hidden p-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
+          className="sm:hidden flex h-10 w-10 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
           aria-label="Search"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
           </svg>
         </button>
@@ -303,14 +318,14 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         <button
           onClick={toggleTheme}
           aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
+          className="flex min-h-10 min-w-10 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
         >
           {isDark ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
             </svg>
           ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
             </svg>
           )}
@@ -321,6 +336,9 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         <div ref={userMenuRef} className="relative ml-1">
           <button
             onClick={() => setUserMenuOpen(!userMenuOpen)}
+            aria-label={user?.name ? `Account menu, ${user.name}` : "Account menu"}
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
             className="flex items-center gap-2 p-1 rounded-lg hover:bg-[var(--accent)] transition-colors"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[var(--primary)] to-blue-600 text-white text-xs font-semibold">
@@ -349,7 +367,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                   onClick={() => { setUserMenuOpen(false); router.push("/settings"); }}
                   className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
@@ -363,9 +381,9 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                     await fetch("/api/auth/logout", { method: "POST" });
                     window.location.href = "/auth";
                   }}
-                  className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-[var(--destructive)] hover:bg-[var(--destructive)]/10 transition-colors"
+                  className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-[var(--danger-text)] hover:bg-[var(--destructive)]/10 transition-colors"
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                     <polyline points="16 17 21 12 16 7" />
                     <line x1="21" y1="12" x2="9" y2="12" />

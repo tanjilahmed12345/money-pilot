@@ -219,7 +219,7 @@ export default function ReportsPage() {
 
           {exportMenuOpen && (
             <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl overflow-hidden z-50 animate-[fadeIn_0.15s_ease-out]">
-              <p className="px-3 py-2 text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wide border-b border-[var(--border)]">
+              <p className="px-3 py-2 text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide border-b border-[var(--border)]">
                 Export as
               </p>
               {([
@@ -235,7 +235,7 @@ export default function ReportsPage() {
                 >
                   <span className="text-base">{icon}</span>
                   <span>{label}</span>
-                  <span className="ml-auto text-[11px] font-medium text-[var(--muted-foreground)] uppercase">.{format}</span>
+                  <span className="ml-auto text-xs font-medium text-[var(--muted-foreground)] uppercase">.{format}</span>
                 </button>
               ))}
             </div>
@@ -272,21 +272,21 @@ export default function ReportsPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Income</p>
-            <p className="mt-1 text-xl font-bold text-[var(--success)] tabular-nums truncate">{formatCurrency(report.income, currency)}</p>
+            <p className="mt-1 text-xl font-bold text-[var(--success-text)] tabular-nums truncate">{formatCurrency(report.income, currency)}</p>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Total Expenses</p>
-            <p className="mt-1 text-xl font-bold text-[var(--destructive)] tabular-nums truncate">{formatCurrency(report.expense, currency)}</p>
+            <p className="mt-1 text-xl font-bold text-[var(--danger-text)] tabular-nums truncate">{formatCurrency(report.expense, currency)}</p>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Net Savings</p>
-            <p className={`mt-1 text-xl font-bold tabular-nums truncate ${report.savings >= 0 ? "text-[var(--success)]" : "text-[var(--destructive)]"}`}>
+            <p className={`mt-1 text-xl font-bold tabular-nums truncate ${report.savings >= 0 ? "text-[var(--success-text)]" : "text-[var(--danger-text)]"}`}>
               {report.savings < 0 ? "-" : ""}{formatCurrency(Math.abs(report.savings), currency)}
             </p>
           </div>
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Savings Rate</p>
-            <p className={`mt-1 text-xl font-bold ${report.savingsRate >= 0 ? "text-[var(--success)]" : "text-[var(--destructive)]"}`}>
+            <p className={`mt-1 text-xl font-bold ${report.savingsRate >= 0 ? "text-[var(--success-text)]" : "text-[var(--danger-text)]"}`}>
               {report.savingsRate.toFixed(1)}%
             </p>
           </div>
@@ -311,7 +311,7 @@ export default function ReportsPage() {
                 <p className="text-sm text-gray-500">{periodLabel}</p>
               </div>
             </div>
-            <div className="text-right text-xs text-gray-400">
+            <div className="text-right text-xs text-gray-600">
               <p>{report.txCount} transactions</p>
               <p>Generated {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>
             </div>
@@ -323,23 +323,23 @@ export default function ReportsPage() {
             <svg className="mx-auto mb-3 text-gray-300" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /><path d="M16 13H8" /><path d="M16 17H8" /><path d="M10 9H8" />
             </svg>
-            <p className="text-gray-400 font-medium">No transactions for this period</p>
-            <p className="text-gray-300 text-sm mt-1">Select a different month or year</p>
+            <p className="text-gray-600 font-medium">No transactions for this period</p>
+            <p className="text-gray-600 text-sm mt-1">Select a different month or year</p>
           </div>
         ) : (
           <div className="px-6 sm:px-8 py-6 space-y-8">
             {/* Summary grid */}
             <div id="key-metrics" className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div className="rounded-lg bg-green-50 p-4" id="total-income">
-                <p className="text-[11px] font-semibold text-green-600/70 uppercase tracking-wide">Income</p>
+                <p className="text-xs font-semibold text-green-800 uppercase tracking-wide">Income</p>
                 <p className="mt-1.5 text-lg sm:text-xl font-bold text-green-700 tabular-nums truncate">{formatCurrency(report.income, currency)}</p>
               </div>
               <div className="rounded-lg bg-red-50 p-4" id="total-expenses">
-                <p className="text-[11px] font-semibold text-red-600/70 uppercase tracking-wide">Expenses</p>
+                <p className="text-xs font-semibold text-red-800 uppercase tracking-wide">Expenses</p>
                 <p className="mt-1.5 text-lg sm:text-xl font-bold text-red-700 tabular-nums truncate">{formatCurrency(report.expense, currency)}</p>
               </div>
               <div className={`rounded-lg p-4 ${report.savings >= 0 ? "bg-emerald-50" : "bg-orange-50"}`}>
-                <p className={`text-[11px] font-semibold uppercase tracking-wide ${report.savings >= 0 ? "text-emerald-600/70" : "text-orange-600/70"}`}>
+                <p className={`text-xs font-semibold uppercase tracking-wide ${report.savings >= 0 ? "text-emerald-800" : "text-orange-800"}`}>
                   {report.savings >= 0 ? "Savings" : "Deficit"}
                 </p>
                 <p className={`mt-1.5 text-lg sm:text-xl font-bold tabular-nums truncate ${report.savings >= 0 ? "text-emerald-700" : "text-orange-700"}`}>
@@ -347,7 +347,7 @@ export default function ReportsPage() {
                 </p>
               </div>
               <div className="rounded-lg bg-blue-50 p-4">
-                <p className="text-[11px] font-semibold text-blue-600/70 uppercase tracking-wide">Avg / Expense</p>
+                <p className="text-xs font-semibold text-blue-800 uppercase tracking-wide">Avg / Expense</p>
                 <p className="mt-1.5 text-lg sm:text-xl font-bold text-blue-700 tabular-nums truncate">{formatCurrency(report.avgPerTx, currency)}</p>
               </div>
             </div>
@@ -392,7 +392,7 @@ export default function ReportsPage() {
             <div id="top-categories">
               <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-4">Top Spending Categories</h3>
               {report.topCategories.length === 0 ? (
-                <p className="text-sm text-gray-400">No expense data</p>
+                <p className="text-sm text-gray-600">No expense data</p>
               ) : (
                 <div className="space-y-3">
                   {report.topCategories.map(({ categoryId, amount }, i) => {
@@ -408,7 +408,7 @@ export default function ReportsPage() {
                             <span className="text-sm font-medium text-gray-800">{cat?.name || categoryId}</span>
                             <div className="text-right">
                               <span className="text-sm font-bold text-gray-900 tabular-nums">{formatCurrency(amount, currency)}</span>
-                              <span className="ml-2 text-[11px] text-gray-400">{pct.toFixed(1)}%</span>
+                              <span className="ml-2 text-xs text-gray-600">{pct.toFixed(1)}%</span>
                             </div>
                           </div>
                           <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
@@ -436,7 +436,7 @@ export default function ReportsPage() {
                     </span>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-gray-800 truncate">{report.biggest.title}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-600">
                         {parseDateForDisplay(report.biggest.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                         {" · "}{catMap[report.biggest.category]?.name || report.biggest.category}
                       </p>
@@ -453,7 +453,7 @@ export default function ReportsPage() {
 
         {/* Footer */}
         <div className="px-6 sm:px-8 py-4 border-t border-gray-200 bg-gray-50/80">
-          <div className="flex items-center justify-between text-xs text-gray-400">
+          <div className="flex items-center justify-between text-xs text-gray-600">
             <span>MoneyPilot · Personal Finance Dashboard</span>
             <span>{periodLabel}</span>
           </div>

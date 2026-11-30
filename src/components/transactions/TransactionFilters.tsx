@@ -78,7 +78,7 @@ export function TransactionFilters({ filters, onChange, defaultFilters }: Transa
           </svg>
           Filters
           {activeFilterCount > 0 && (
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary)] text-[10px] font-bold text-white">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--primary)] text-xs font-bold text-white">
               {activeFilterCount}
             </span>
           )}

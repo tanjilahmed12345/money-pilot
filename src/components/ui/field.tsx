@@ -56,12 +56,12 @@ export function FieldMessages({
   return (
     <>
       {hint && (
-        <p id={hintId} className="text-[11px] text-[var(--muted-foreground)]">
+        <p id={hintId} className="text-xs text-[var(--muted-foreground)]">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-xs text-[var(--destructive)]">
+        <p id={errorId} role="alert" className="text-xs text-[var(--danger-text)]">
           {error}
         </p>
       )}

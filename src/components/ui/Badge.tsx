@@ -17,7 +17,7 @@ export function Badge({ children, color, className }: BadgeProps) {
       )}
       style={
         color
-          ? { backgroundColor: `${color}20`, color }
+          ? { backgroundColor: `${color}20`, color: `color-mix(in srgb, ${color} 50%, var(--foreground))` }
           : undefined
       }
     >

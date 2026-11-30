@@ -16,8 +16,8 @@ function ChangeIndicator({ change, invert }: { change: number | null; invert?: b
   if (change === null) return <span className="text-xs text-[var(--muted-foreground)]">N/A</span>;
   const isUp = change > 0;
   const color = invert
-    ? (isUp ? "var(--success)" : "var(--destructive)")
-    : (isUp ? "var(--destructive)" : "var(--success)");
+    ? (isUp ? "var(--success-text)" : "var(--danger-text)")
+    : (isUp ? "var(--danger-text)" : "var(--success-text)");
   return (
     <span className="flex items-center gap-1 text-xs font-medium" style={{ color }}>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -40,14 +40,14 @@ export function MonthlyComparison() {
         label: "Expense",
         current: getTotalExpense(thisMonthTx),
         previous: getTotalExpense(lastMonthTx),
-        color: "var(--destructive)",
+        color: "var(--danger-text)",
         invert: false,
       },
       {
         label: "Income",
         current: getTotalIncome(thisMonthTx),
         previous: getTotalIncome(lastMonthTx),
-        color: "var(--success)",
+        color: "var(--success-text)",
         invert: true,
       },
     ];

@@ -116,7 +116,7 @@ export function AiSpendingSummary() {
           <span className="text-lg">🤖</span>
           <h2 className="text-sm font-semibold text-[var(--card-foreground)]">AI Spending Insight</h2>
           {aiSummary && isStale && (
-            <span className="text-[10px] font-medium text-[var(--warning)] bg-[var(--warning)]/10 rounded px-1.5 py-0.5">
+            <span className="text-xs font-medium text-[var(--warning-text)] bg-[var(--warning)]/10 rounded px-1.5 py-0.5">
               New data available
             </span>
           )}
@@ -145,7 +145,7 @@ export function AiSpendingSummary() {
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-[var(--destructive)]">{error}</p>
+        <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>
       )}
 
       {aiSummary && !loading && (

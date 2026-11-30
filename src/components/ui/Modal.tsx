@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useId, useRef } from "react";
 import { cn } from "@/utils";
+import { useDialogA11y } from "./useDialogA11y";
 
 interface ModalProps {
   open: boolean;
@@ -13,20 +14,10 @@ interface ModalProps {
 
 export function Modal({ open, onClose, title, children, className }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    if (open) {
-      document.addEventListener("keydown", handleEsc);
-      document.body.style.overflow = "hidden";
-    }
-    return () => {
-      document.removeEventListener("keydown", handleEsc);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
+  useDialogA11y(open, onClose, dialogRef);
 
   if (!open) return null;
 
@@ -39,18 +30,26 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         className={cn(
-          "w-full max-w-lg rounded-xl bg-[var(--card)] p-6 shadow-xl animate-in fade-in zoom-in-95",
+          "w-full max-w-lg max-h-full overflow-y-auto rounded-xl bg-[var(--card)] p-6 shadow-xl outline-none animate-in fade-in zoom-in-95 motion-reduce:animate-none",
           className
         )}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[var(--card-foreground)]">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold text-[var(--card-foreground)]">{title}</h2>
           <button
+            type="button"
+            data-dialog-close
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)] transition-colors"
+            aria-label="Close"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>

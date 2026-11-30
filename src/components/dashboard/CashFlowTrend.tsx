@@ -5,6 +5,8 @@ import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatCurrencyShort, getMonthlyData, parseLocalDate } from "@/utils";
+import { ChartFigure } from "@/components/charts/ChartFigure";
+import { summarizeSeries } from "@/components/charts/chart-summary";
 import {
   BarChart,
   Bar,
@@ -60,6 +62,17 @@ export function CashFlowTrend() {
         Last {chartData.length} months — income vs expenses
       </p>
 
+      <ChartFigure
+        summary={summarizeSeries(
+          `Income and expenses, last ${chartData.length} months`,
+          chartData.map((d) => ({ label: d.label, values: { income: d.income, expense: d.expense } })),
+          [
+            { key: "income", label: "Income" },
+            { key: "expense", label: "Expense" },
+          ],
+          (n) => formatCurrency(n, currency)
+        )}
+      >
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={chartData} barGap={4} barCategoryGap="20%">
           <CartesianGrid
@@ -74,7 +87,7 @@ export function CashFlowTrend() {
             tickLine={false}
           />
           <YAxis
-            tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
             axisLine={false}
             tickLine={false}
             tickFormatter={(v) => formatCurrencyShort(Number(v), currency)}
@@ -98,6 +111,7 @@ export function CashFlowTrend() {
           <Bar dataKey="expense" fill="#ef4444" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
+      </ChartFigure>
 
       {/* Mini legend */}
       <div className="flex items-center justify-center gap-5 mt-3">
@@ -122,7 +136,7 @@ export function CashFlowTrend() {
             </span>
             <span
               className="text-sm font-bold"
-              style={{ color: isPositive ? "var(--success)" : "var(--destructive)" }}
+              style={{ color: isPositive ? "var(--success-text)" : "var(--danger-text)" }}
             >
               {isPositive ? "+" : "-"}{formatCurrency(Math.abs(latest.net), currency, { compact: true })}
             </span>

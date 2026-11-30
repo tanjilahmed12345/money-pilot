@@ -142,12 +142,12 @@ export default function SettingsPage() {
                 <span className="text-sm font-medium text-[var(--card-foreground)]">{cat.name}</span>
               </div>
               <div className="flex gap-1">
-                <Button variant="ghost" size="sm" onClick={() => openEditCat(cat)}>
+                <Button variant="ghost" size="sm" onClick={() => openEditCat(cat)} aria-label={`Edit category ${cat.name}`} className="min-h-10 min-w-10">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                   </svg>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => deleteCategory(cat.id)}>
+                <Button variant="ghost" size="sm" onClick={() => deleteCategory(cat.id)} aria-label={`Delete category ${cat.name}`} className="min-h-10 min-w-10">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                     <path d="M18 6L6 18M6 6l12 12" />
                   </svg>
@@ -183,7 +183,7 @@ export default function SettingsPage() {
 
       {/* Danger Zone */}
       <Card id="danger-zone" className="border-[var(--destructive)]/30">
-        <h2 className="text-lg font-semibold text-[var(--destructive)] mb-4">Danger Zone</h2>
+        <h2 className="text-lg font-semibold text-[var(--danger-text)] mb-4">Danger Zone</h2>
         <p className="text-sm text-[var(--muted-foreground)] mb-4">
           This will permanently delete all your data including transactions, budgets, and settings.
         </p>

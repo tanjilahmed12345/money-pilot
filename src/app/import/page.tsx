@@ -157,18 +157,18 @@ export default function ImportPage() {
                 </div>
                 <div>
                   <p className="text-sm text-[var(--muted-foreground)]">Selected</p>
-                  <p className="text-sm font-medium text-[var(--success)]">{selectedCount}</p>
+                  <p className="text-sm font-medium text-[var(--success-text)]">{selectedCount}</p>
                 </div>
                 {invalidCount > 0 && (
                   <div>
                     <p className="text-sm text-[var(--muted-foreground)]">Errors</p>
-                    <p className="text-sm font-medium text-[var(--destructive)]">{invalidCount}</p>
+                    <p className="text-sm font-medium text-[var(--danger-text)]">{invalidCount}</p>
                   </div>
                 )}
                 {duplicateCount > 0 && (
                   <div>
                     <p className="text-sm text-[var(--muted-foreground)]">Duplicates</p>
-                    <p className="text-sm font-medium text-[var(--warning)]">{duplicateCount}</p>
+                    <p className="text-sm font-medium text-[var(--warning-text)]">{duplicateCount}</p>
                   </div>
                 )}
               </div>
@@ -182,7 +182,7 @@ export default function ImportPage() {
           </Card>
 
           {invalidCount > 0 && (
-            <p role="alert" className="text-sm text-[var(--destructive)]">
+            <p role="alert" className="text-sm text-[var(--danger-text)]">
               {invalidCount} row{invalidCount !== 1 ? "s have" : " has"} errors and will not be imported.
               Fix the highlighted fields below, or leave them out and import the {selectedCount} valid
               row{selectedCount !== 1 ? "s" : ""}.
@@ -258,7 +258,7 @@ export default function ImportPage() {
                           ) : row.description}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums font-semibold whitespace-nowrap"
-                          style={{ color: row.type === "transfer" ? "var(--primary)" : row.type === "income" ? "var(--success)" : "var(--destructive)" }}
+                          style={{ color: row.type === "transfer" ? "var(--primary)" : row.type === "income" ? "var(--success-text)" : "var(--danger-text)" }}
                         >
                           {row.needsFix ? (
                             <input
@@ -320,7 +320,7 @@ export default function ImportPage() {
                       {invalid && (
                         <tr className="border-b border-[var(--border)] bg-[var(--destructive)]/5">
                           <td />
-                          <td colSpan={6} className="px-3 pb-2 text-xs text-[var(--destructive)]">
+                          <td colSpan={6} className="px-3 pb-2 text-xs text-[var(--danger-text)]">
                             <ul className="list-disc pl-4">
                               {row.errors.map((msg) => <li key={msg}>{msg}</li>)}
                             </ul>

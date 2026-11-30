@@ -35,12 +35,12 @@ const TYPE_CONFIG: { value: TransactionType; label: string; activeClass: string 
   {
     value: "expense",
     label: "Expense",
-    activeClass: "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--destructive)]",
+    activeClass: "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--danger-text)]",
   },
   {
     value: "income",
     label: "Income",
-    activeClass: "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success)]",
+    activeClass: "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success-text)]",
   },
   {
     value: "transfer",
@@ -317,7 +317,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
             <span className="font-medium" style={{ color: selectedCat.color }}>
               {selectedCat.icon} {selectedCat.name}
             </span>
-            <span className="text-[10px] opacity-60">
+            <span className="text-xs opacity-60">
               ({suggestionSource === "merchant" ? "saved rule" : suggestionSource === "ai" ? "AI" : "keyword"})
             </span>
           </p>
@@ -453,13 +453,13 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
                           </span>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-[var(--foreground)] truncate">{r.title}</p>
-                            <p className="text-[11px] text-[var(--muted-foreground)]">
+                            <p className="text-xs text-[var(--muted-foreground)]">
                               {cat?.name || "Other"} · {r.frequency}
                             </p>
                           </div>
                           <span
                             className="text-sm font-bold tabular-nums shrink-0"
-                            style={{ color: r.type === "income" ? "var(--success)" : "var(--destructive)" }}
+                            style={{ color: r.type === "income" ? "var(--success-text)" : "var(--danger-text)" }}
                           >
                             {r.type === "income" ? "+" : "-"}{formatCurrency(r.amount, currency, { compact: true })}
                           </span>
@@ -620,7 +620,7 @@ function CategoryPicker({
           <div className="flex gap-2">
             {/* Icon input */}
             <div className="flex flex-col gap-1">
-              <label htmlFor={NEW_ICON_ID} className="text-[11px] font-medium text-[var(--muted-foreground)]">Icon</label>
+              <label htmlFor={NEW_ICON_ID} className="text-xs font-medium text-[var(--muted-foreground)]">Icon</label>
               <input
                 id={NEW_ICON_ID}
                 type="text"
@@ -633,7 +633,7 @@ function CategoryPicker({
             </div>
             {/* Name input */}
             <div className="flex-1 flex flex-col gap-1">
-              <label htmlFor={FIELD_IDS.category} className="text-[11px] font-medium text-[var(--muted-foreground)]">Name</label>
+              <label htmlFor={FIELD_IDS.category} className="text-xs font-medium text-[var(--muted-foreground)]">Name</label>
               <input
                 {...field.controlProps}
                 ref={nameInputRef}
@@ -649,7 +649,7 @@ function CategoryPicker({
 
           {/* Color picker */}
           <div className="flex flex-col gap-1">
-            <span id={NEW_COLOR_LABEL_ID} className="text-[11px] font-medium text-[var(--muted-foreground)]">Color</span>
+            <span id={NEW_COLOR_LABEL_ID} className="text-xs font-medium text-[var(--muted-foreground)]">Color</span>
             <div role="group" aria-labelledby={NEW_COLOR_LABEL_ID} className="flex flex-wrap gap-1.5">
               {PRESET_COLORS.map((c) => (
                 <button
@@ -691,7 +691,7 @@ function CategoryPicker({
         </div>
       )}
       {error && (
-        <p id={field.errorId} role="alert" className="text-xs text-[var(--destructive)]">
+        <p id={field.errorId} role="alert" className="text-xs text-[var(--danger-text)]">
           {error}
         </p>
       )}

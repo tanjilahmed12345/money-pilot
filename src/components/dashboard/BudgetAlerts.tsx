@@ -49,14 +49,14 @@ export function BudgetAlerts() {
           <div className="flex items-start gap-3 rounded-lg bg-[var(--destructive)]/10 border border-[var(--destructive)]/20 px-4 py-3">
             <span className="text-lg mt-0.5">🚨</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-[var(--destructive)]">
+              <p className="text-sm font-medium text-[var(--danger-text)]">
                 {exceededAlerts.length} budget{exceededAlerts.length !== 1 ? "s" : ""} exceeded
               </p>
-              <p className="text-xs text-[var(--destructive)]/80 mt-0.5">
+              <p className="text-xs text-[var(--danger-text)] mt-0.5">
                 {exceededAlerts.map((a) => `${a.icon} ${a.name} (${formatCurrency(a.spent - a.budget, currency, { compact: true })} over)`).join(" · ")}
               </p>
             </div>
-            <svg className="shrink-0 mt-1 text-[var(--destructive)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="shrink-0 mt-1 text-[var(--danger-text)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 18l6-6-6-6" />
             </svg>
           </div>
@@ -67,14 +67,14 @@ export function BudgetAlerts() {
           <div className="flex items-start gap-3 rounded-lg bg-[var(--warning)]/10 border border-[var(--warning)]/20 px-4 py-3">
             <span className="text-lg mt-0.5">⚠️</span>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-[var(--warning)]">
+              <p className="text-sm font-medium text-[var(--warning-text)]">
                 {warningAlerts.length} budget{warningAlerts.length !== 1 ? "s" : ""} nearing limit
               </p>
-              <p className="text-xs text-[var(--warning)]/80 mt-0.5">
+              <p className="text-xs text-[var(--warning-text)] mt-0.5">
                 {warningAlerts.map((a) => `${a.icon} ${a.name} (${a.pct.toFixed(0)}%)`).join(" · ")}
               </p>
             </div>
-            <svg className="shrink-0 mt-1 text-[var(--warning)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="shrink-0 mt-1 text-[var(--warning-text)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 18l6-6-6-6" />
             </svg>
           </div>

@@ -8,6 +8,7 @@ type AuthTab = "login" | "register";
 export default function AuthPage() {
   const [tab, setTab] = useState<AuthTab>("login");
   const [mounted, setMounted] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -20,6 +21,7 @@ export default function AuthPage() {
 
   useEffect(() => {
     setMounted(true);
+    setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
 
   function switchTab(newTab: AuthTab) {
@@ -30,6 +32,15 @@ export default function AuthPage() {
     setPassword("");
     setConfirmPassword("");
     setShowPassword(false);
+  }
+
+  // Arrow keys move between the tabs (roving tabindex), per the WAI-ARIA tabs pattern.
+  function onTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next: AuthTab = e.key === "ArrowLeft" || e.key === "Home" ? "login" : "register";
+    switchTab(next);
+    document.getElementById(`auth-tab-${next}`)?.focus();
   }
 
   async function handleLogin(e: FormEvent) {
@@ -96,11 +107,12 @@ export default function AuthPage() {
     <div className="min-h-screen flex items-center justify-center bg-[var(--background)] relative overflow-hidden">
       {/* Animated background */}
       <div className="absolute inset-0 overflow-hidden">
-        <div className="auth-blob auth-blob-1" />
+        <div aria-hidden="true" className="auth-blob auth-blob-1" />
         <div className="auth-blob auth-blob-2" />
         <div className="auth-blob auth-blob-3" />
-        {/* Floating particles */}
+        {/* Floating particles (not rendered under prefers-reduced-motion) */}
         {mounted &&
+          !reduceMotion &&
           Array.from({ length: 20 }).map((_, i) => (
             <div
               key={i}
@@ -155,39 +167,43 @@ export default function AuthPage() {
           </div>
 
           {/* Tab switcher */}
-          <div className="flex rounded-xl bg-[var(--secondary)] p-1 mb-6">
-            <button
-              onClick={() => switchTab("login")}
-              className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all duration-300 ${
-                tab === "login"
-                  ? "bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/25"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => switchTab("register")}
-              className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all duration-300 ${
-                tab === "register"
-                  ? "bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/25"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              Sign Up
-            </button>
+          <div role="tablist" aria-label="Account" className="flex rounded-xl bg-[var(--secondary)] p-1 mb-6" onKeyDown={onTabKeyDown}>
+            {(["login", "register"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`auth-tab-${t}`}
+                aria-selected={tab === t}
+                aria-controls={`auth-panel-${t}`}
+                tabIndex={tab === t ? 0 : -1}
+                onClick={() => switchTab(t)}
+                className={`flex-1 min-h-10 py-2.5 text-sm font-medium rounded-lg transition-all duration-300 focus-visible:outline-2 focus-visible:outline-[var(--primary)] ${
+                  tab === t
+                    ? "bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/25"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                {t === "login" ? "Sign In" : "Sign Up"}
+              </button>
+            ))}
           </div>
 
-          {/* Error message */}
-          {error && (
-            <div className="mb-4 p-3 rounded-lg bg-[var(--destructive)]/10 border border-[var(--destructive)]/20 text-[var(--destructive)] text-sm animate-[shake_0.5s_ease-in-out]">
-              <span className="mr-2">!</span>
-              {error}
-            </div>
-          )}
+          {/* Error message: the live region stays mounted so screen readers announce changes. */}
+          <div role="alert" aria-live="assertive">
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-[var(--destructive)]/10 border border-[var(--destructive)]/20 text-[var(--danger-text)] text-sm animate-[shake_0.5s_ease-in-out]">
+                <span aria-hidden="true" className="mr-2">!</span>
+                {error}
+              </div>
+            )}
+          </div>
 
           {/* Login form */}
           <div
+            role="tabpanel"
+            id="auth-panel-login"
+            aria-labelledby="auth-tab-login"
             className={`transition-all duration-400 ease-out ${
               tab === "login"
                 ? "block animate-[fadeSlideIn_0.4s_ease-out]"
@@ -196,11 +212,12 @@ export default function AuthPage() {
           >
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="login-email" className="text-sm font-medium text-[var(--foreground)]">
                   Email
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -214,6 +231,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="login-email"
+                    autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -225,11 +244,12 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="login-password" className="text-sm font-medium text-[var(--foreground)]">
                   Password
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -243,6 +263,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="login-password"
+                    autoComplete="current-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -253,10 +275,13 @@ export default function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
                   >
                     {showPassword ? (
                       <svg
+                        aria-hidden="true"
                         className="w-5 h-5"
                         fill="none"
                         viewBox="0 0 24 24"
@@ -271,6 +296,7 @@ export default function AuthPage() {
                       </svg>
                     ) : (
                       <svg
+                        aria-hidden="true"
                         className="w-5 h-5"
                         fill="none"
                         viewBox="0 0 24 24"
@@ -301,6 +327,7 @@ export default function AuthPage() {
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <svg
+                      aria-hidden="true"
                       className="animate-spin w-4 h-4"
                       viewBox="0 0 24 24"
                       fill="none"
@@ -330,6 +357,9 @@ export default function AuthPage() {
 
           {/* Register form */}
           <div
+            role="tabpanel"
+            id="auth-panel-register"
+            aria-labelledby="auth-tab-register"
             className={`transition-all duration-400 ease-out ${
               tab === "register"
                 ? "block animate-[fadeSlideIn_0.4s_ease-out]"
@@ -338,11 +368,12 @@ export default function AuthPage() {
           >
             <form onSubmit={handleRegister} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="register-name" className="text-sm font-medium text-[var(--foreground)]">
                   Full Name
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -356,6 +387,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="register-name"
+                    autoComplete="name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -367,11 +400,12 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="register-email" className="text-sm font-medium text-[var(--foreground)]">
                   Email
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -385,6 +419,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="register-email"
+                    autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -396,11 +432,12 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="register-password" className="text-sm font-medium text-[var(--foreground)]">
                   Password
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -414,6 +451,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="register-password"
+                    autoComplete="new-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -426,10 +465,13 @@ export default function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
                   >
                     {showPassword ? (
                       <svg
+                        aria-hidden="true"
                         className="w-5 h-5"
                         fill="none"
                         viewBox="0 0 24 24"
@@ -444,6 +486,7 @@ export default function AuthPage() {
                       </svg>
                     ) : (
                       <svg
+                        aria-hidden="true"
                         className="w-5 h-5"
                         fill="none"
                         viewBox="0 0 24 24"
@@ -467,11 +510,12 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
+                <label htmlFor="register-confirm" className="text-sm font-medium text-[var(--foreground)]">
                   Confirm Password
                 </label>
                 <div className="relative">
                   <svg
+                    aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
                     fill="none"
                     viewBox="0 0 24 24"
@@ -485,6 +529,8 @@ export default function AuthPage() {
                     />
                   </svg>
                   <input
+                    id="register-confirm"
+                    autoComplete="new-password"
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
@@ -505,6 +551,7 @@ export default function AuthPage() {
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <svg
+                      aria-hidden="true"
                       className="animate-spin w-4 h-4"
                       viewBox="0 0 24 24"
                       fill="none"
@@ -612,6 +659,16 @@ export default function AuthPage() {
           background: var(--primary);
           opacity: 0;
           animation: particleFloat 8s ease-in-out infinite;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .auth-blob,
+          .auth-particle {
+            animation: none;
+          }
+          .auth-btn:hover:not(:disabled) {
+            transform: none;
+          }
         }
 
         @keyframes blobFloat {

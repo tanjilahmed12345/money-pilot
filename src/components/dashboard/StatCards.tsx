@@ -29,7 +29,7 @@ function ChangeBadge({ change, invert }: { change: number | null; invert?: boole
 
   const isPositive = change > 0;
   const isBetter = invert ? !isPositive : isPositive;
-  const color = change === 0 ? "var(--muted-foreground)" : isBetter ? "var(--success)" : "var(--destructive)";
+  const color = change === 0 ? "var(--muted-foreground)" : isBetter ? "var(--success-text)" : "var(--danger-text)";
   const arrow = change > 0 ? "↑" : change < 0 ? "↓" : "→";
 
   return (

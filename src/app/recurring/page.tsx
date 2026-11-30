@@ -193,7 +193,7 @@ export default function RecurringPage() {
           </Card>
           <Card id="monthly-cost" className="p-4 sm:p-6">
             <p className="text-xs sm:text-sm text-[var(--muted-foreground)]">Est. Monthly Cost</p>
-            <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--destructive)] tabular-nums">
+            <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--danger-text)] tabular-nums">
               {formatCurrency(totalMonthly, currency, { compact: true })}
             </p>
           </Card>
@@ -250,7 +250,7 @@ export default function RecurringPage() {
                   </div>
                   <span
                     className="text-sm font-bold tabular-nums whitespace-nowrap shrink-0"
-                    style={{ color: r.type === "transfer" ? "var(--primary)" : r.type === "income" ? "var(--success)" : "var(--destructive)" }}
+                    style={{ color: r.type === "transfer" ? "var(--primary)" : r.type === "income" ? "var(--success-text)" : "var(--danger-text)" }}
                   >
                     {r.type === "transfer" ? "↔ " : r.type === "income" ? "+" : "-"}{formatCurrency(r.amount, currency, { compact: true })}
                   </span>
@@ -261,7 +261,7 @@ export default function RecurringPage() {
                   <div className="text-xs">
                     {r.nextDue && !r.paused ? (
                       <span className={`font-medium ${
-                        r.overdue || r.due ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"
+                        r.overdue || r.due ? "text-[var(--danger-text)]" : "text-[var(--muted-foreground)]"
                       }`}>
                         {daysText} · {formatDate(r.nextDue)}
                       </span>
@@ -278,9 +278,10 @@ export default function RecurringPage() {
                     <button
                       onClick={() => togglePause(r)}
                       title={r.paused ? "Resume" : "Pause"}
-                      className={`rounded-lg p-1.5 transition-colors ${
+                      aria-label={r.paused ? `Resume ${r.title}` : `Pause ${r.title}`}
+                      className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
                         r.paused
-                          ? "text-[var(--success)] hover:bg-[var(--success)]/10"
+                          ? "text-[var(--success-text)] hover:bg-[var(--success)]/10"
                           : "text-[var(--muted-foreground)] hover:bg-[var(--accent)]"
                       }`}
                     >
@@ -294,12 +295,12 @@ export default function RecurringPage() {
                         </svg>
                       )}
                     </button>
-                    <Button variant="ghost" size="sm" onClick={() => openEdit(r)}>
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(r)} aria-label={`Edit ${r.title}`} className="min-h-10 min-w-10">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                       </svg>
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => { deleteRecurring(r.id); toast("Template deleted"); }}>
+                    <Button variant="ghost" size="sm" aria-label={`Delete ${r.title}`} className="min-h-10 min-w-10" onClick={() => { deleteRecurring(r.id); toast("Template deleted"); }}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                         <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                         <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -328,8 +329,8 @@ export default function RecurringPage() {
               <button key={t} type="button" onClick={() => setType(t)}
                 className={`flex-1 rounded-lg border-2 py-2.5 text-sm font-medium transition-all ${
                   type === t
-                    ? t === "expense" ? "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--destructive)]"
-                      : t === "income" ? "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success)]"
+                    ? t === "expense" ? "border-[var(--destructive)] bg-[var(--destructive)]/10 text-[var(--danger-text)]"
+                      : t === "income" ? "border-[var(--success)] bg-[var(--success)]/10 text-[var(--success-text)]"
                       : "border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]"
                     : "border-[var(--border)] text-[var(--muted-foreground)]"
                 }`}

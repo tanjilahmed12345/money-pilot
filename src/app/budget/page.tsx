@@ -21,6 +21,14 @@ function getStatusColor(spent: number, budget: number) {
   return "var(--success)";
 }
 
+/** Text-safe counterpart of getStatusColor (the raw tokens are for fills only, they fail 4.5:1 as text). */
+function getStatusTextColor(spent: number, budget: number) {
+  const pct = (spent / budget) * 100;
+  if (pct >= 90) return "var(--danger-text)";
+  if (pct >= 75) return "var(--warning-text)";
+  return "var(--success-text)";
+}
+
 function getStatusLabel(pct: number) {
   if (pct >= 100) return "Exceeded";
   if (pct >= 90) return "Critical";
@@ -182,7 +190,7 @@ export default function BudgetPage() {
           </Card>
           <Card className="p-4 sm:p-6">
             <p className="text-xs sm:text-sm text-[var(--muted-foreground)]">Total Spent</p>
-            <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums" style={{ color: totalSpent > totalBudget ? "var(--destructive)" : "var(--foreground)" }}>
+            <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums" style={{ color: totalSpent > totalBudget ? "var(--danger-text)" : "var(--foreground)" }}>
               {formatCurrency(totalSpent, currency, { compact: true })}
             </p>
           </Card>
@@ -191,11 +199,11 @@ export default function BudgetPage() {
             <div className="mt-1 flex items-center gap-1.5">
               {exceededCount > 0 ? (
                 <>
-                  <span className="text-lg sm:text-xl font-bold text-[var(--destructive)]">{exceededCount}</span>
-                  <span className="text-xs sm:text-sm text-[var(--destructive)]">exceeded</span>
+                  <span className="text-lg sm:text-xl font-bold text-[var(--danger-text)]">{exceededCount}</span>
+                  <span className="text-xs sm:text-sm text-[var(--danger-text)]">exceeded</span>
                 </>
               ) : (
-                <span className="text-lg sm:text-xl font-bold text-[var(--success)]">All on track</span>
+                <span className="text-lg sm:text-xl font-bold text-[var(--success-text)]">All on track</span>
               )}
             </div>
           </Card>
@@ -240,7 +248,7 @@ export default function BudgetPage() {
                       </Badge>
                     </div>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => { deleteBudget(b.id); toast("Budget deleted"); }}>
+                  <Button variant="ghost" size="sm" aria-label="Delete budget" className="min-h-10 min-w-10" onClick={() => { deleteBudget(b.id); toast("Budget deleted"); }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                       <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -264,7 +272,7 @@ export default function BudgetPage() {
                     />
                   </div>
                   <div className="flex justify-between text-xs">
-                    <span style={{ color: statusColor }} className="font-medium tabular-nums">
+                    <span style={{ color: getStatusTextColor(spent, b.amount) }} className="font-medium tabular-nums">
                       {rawPct.toFixed(0)}% used
                     </span>
                     <span className="text-[var(--muted-foreground)] tabular-nums">
@@ -274,17 +282,17 @@ export default function BudgetPage() {
                     </span>
                   </div>
                   {rawPct >= 90 && rawPct < 100 && (
-                    <div className="mt-2 rounded-lg bg-[var(--destructive)]/10 px-3 py-2 text-xs font-medium text-[var(--destructive)]">
+                    <div className="mt-2 rounded-lg bg-[var(--destructive)]/10 px-3 py-2 text-xs font-medium text-[var(--danger-text)]">
                       Critical: {rawPct.toFixed(0)}% of budget used
                     </div>
                   )}
                   {rawPct >= 75 && rawPct < 90 && (
-                    <div className="mt-2 rounded-lg bg-[var(--warning)]/10 px-3 py-2 text-xs font-medium text-[var(--warning)]">
+                    <div className="mt-2 rounded-lg bg-[var(--warning)]/10 px-3 py-2 text-xs font-medium text-[var(--warning-text)]">
                       Warning: {rawPct.toFixed(0)}% of budget used
                     </div>
                   )}
                   {spent >= b.amount && (
-                    <div className="mt-2 rounded-lg bg-[var(--destructive)]/10 px-3 py-2 text-xs font-medium text-[var(--destructive)]">
+                    <div className="mt-2 rounded-lg bg-[var(--destructive)]/10 px-3 py-2 text-xs font-medium text-[var(--danger-text)]">
                       Budget exceeded by {formatCurrency(spent - b.amount, currency, { compact: true })}!
                     </div>
                   )}

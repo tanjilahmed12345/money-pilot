@@ -8,6 +8,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatDate, getCurrentMonth, getMonthName } from "@/utils";
+import { ChartFigure } from "@/components/charts/ChartFigure";
+import { summarizeCategories } from "@/components/charts/chart-summary";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
 interface SliceData {
@@ -84,7 +86,7 @@ export function SpendingBreakdown() {
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h2 className="text-base sm:text-lg font-semibold text-[var(--card-foreground)]">Spending Breakdown</h2>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={prev}>
+          <Button variant="ghost" size="sm" onClick={prev} aria-label="Previous month" className="min-h-10 min-w-10">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M15 18l-6-6 6-6" />
             </svg>
@@ -92,7 +94,7 @@ export function SpendingBreakdown() {
           <span className="text-sm font-medium text-[var(--card-foreground)] min-w-[120px] text-center">
             {monthLabel}
           </span>
-          <Button variant="ghost" size="sm" onClick={next} disabled={isCurrentMonth}>
+          <Button variant="ghost" size="sm" onClick={next} disabled={isCurrentMonth} aria-label="Next month" className="min-h-10 min-w-10">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 18l6-6-6-6" />
             </svg>
@@ -105,6 +107,7 @@ export function SpendingBreakdown() {
       ) : (
         <>
           <div className="relative">
+            <ChartFigure summary={summarizeCategories(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency))}>
             <ResponsiveContainer width="100%" height={280}>
               <PieChart>
                 <Pie
@@ -134,6 +137,7 @@ export function SpendingBreakdown() {
                 />
               </PieChart>
             </ResponsiveContainer>
+            </ChartFigure>
             {/* Center total */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center">
@@ -200,7 +204,7 @@ export function SpendingBreakdown() {
                     <p className="text-sm font-medium text-[var(--card-foreground)]">{t.title}</p>
                     <p className="text-xs text-[var(--muted-foreground)]">{formatDate(t.date)}</p>
                   </div>
-                  <span className="text-sm font-semibold text-[var(--destructive)]">
+                  <span className="text-sm font-semibold text-[var(--danger-text)]">
                     -{formatCurrency(t.amount, currency, { compact: true })}
                   </span>
                 </div>

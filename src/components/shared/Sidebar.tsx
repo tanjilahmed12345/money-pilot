@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/utils";
 import { Logo } from "@/components/ui/Logo";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 
 const NAV_SECTIONS = [
   {
@@ -126,6 +128,9 @@ interface SidebarProps {
 
 export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const pathname = usePathname();
+  const mobileMenuRef = useRef<HTMLElement>(null);
+  // The slide-over menu behaves as a modal dialog: focus trap, Escape, scroll lock, focus return.
+  useDialogA11y(mobileOpen, onMobileClose, mobileMenuRef);
 
   const sidebarContent = (
     <>
@@ -136,10 +141,10 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       </Link>
 
       {/* Nav sections */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         {NAV_SECTIONS.map((section) => (
           <div key={section.title}>
-            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]/60">
+            <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
               {section.title}
             </p>
             <div className="space-y-0.5">
@@ -149,6 +154,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     onClick={onMobileClose}
                     className={cn(
                       "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 relative",
@@ -160,7 +166,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                     {active && (
                       <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--primary)]" />
                     )}
-                    <span className={cn(
+                    <span aria-hidden="true" className={cn(
                       "transition-colors",
                       active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
                     )}>
@@ -188,17 +194,25 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-40">
           <div
+            aria-hidden="true"
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
             onClick={onMobileClose}
           />
-          <aside className="relative flex flex-col w-72 max-w-[80vw] h-full bg-[var(--sidebar)] border-r border-[var(--border)] shadow-2xl animate-[slideIn_0.2s_ease-out]">
+          <aside
+            ref={mobileMenuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            tabIndex={-1}
+            className="relative flex flex-col w-72 max-w-[80vw] h-full bg-[var(--sidebar)] border-r border-[var(--border)] shadow-2xl outline-none animate-[slideIn_0.2s_ease-out]"
+          >
             {sidebarContent}
           </aside>
         </div>
       )}
 
       {/* Mobile Bottom Tab Bar — scrollable */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--card)]/95 backdrop-blur-md">
+      <nav aria-label="Quick navigation" className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--card)]/95 backdrop-blur-md">
         <div className="flex overflow-x-auto scrollbar-hide px-2 py-1.5 gap-1">
           {MOBILE_NAV.map((item) => {
             const active = pathname === item.href;
@@ -206,14 +220,15 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex flex-col items-center shrink-0 rounded-lg px-3 py-1.5 min-w-[60px] text-[10px] font-medium transition-colors relative",
+                  "flex flex-col items-center shrink-0 rounded-lg px-3 py-1.5 min-h-11 min-w-[60px] text-xs font-medium transition-colors relative",
                   active
                     ? "text-[var(--primary)] bg-[var(--primary)]/10"
                     : "text-[var(--muted-foreground)]"
                 )}
               >
-                <span className={cn(
+                <span aria-hidden="true" className={cn(
                   "transition-all",
                   active && "scale-110"
                 )}>

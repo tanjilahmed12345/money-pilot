@@ -14,15 +14,20 @@
   --secondary: #f3f4f6;
   --secondary-foreground: #1f2937;
   --muted: #f9fafb;
-  --muted-foreground: #6b7280;
+  --muted-foreground: #5b6472;
   --accent: #f3f4f6;
   --accent-foreground: #1f2937;
-  --destructive: #ef4444;
+  /* Fills and borders. White text on --destructive/--success is >= 4.5:1. */
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --success: #22c55e;
+  --success: #15803d;
   --success-foreground: #ffffff;
   --warning: #f59e0b;
   --warning-foreground: #ffffff;
+  /* Text on --background/--card/--muted/--secondary: each >= 4.5:1 (measured on white: 7.1 / 6.5 / 5.0; success on its own 10% tint 6.3). */
+  --success-text: #166534;
+  --danger-text: #b91c1c;
+  --warning-text: #b45309;
   --ring: #2563eb;
   --radius: 0.5rem;
   --sidebar: #f9fafb;
@@ -45,10 +50,14 @@
   --accent-foreground: #fafafa;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --success: #16a34a;
+  --success: #15803d;
   --success-foreground: #ffffff;
   --warning: #d97706;
   --warning-foreground: #ffffff;
+  /* Lighter tints for text on the dark surfaces (10.8/6.8/11.3 on #111111). */
+  --success-text: #4ade80;
+  --danger-text: #f87171;
+  --warning-text: #fbbf24;
   --ring: #3b82f6;
   --sidebar: #111111;
 }
@@ -80,4 +89,16 @@ body {
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Respect the OS "reduce motion" setting: stop decorative animation and transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

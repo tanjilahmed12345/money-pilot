@@ -3,6 +3,8 @@
 import { useState, useMemo } from "react";
 import { useStore } from "@/store";
 import { formatCurrency, formatCurrencyShort, getMonthlyData } from "@/utils";
+import { ChartFigure } from "./ChartFigure";
+import { seriesTable, summarizeSeries } from "./chart-summary";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 type RangeOption = 6 | 12;
@@ -30,6 +32,14 @@ export function MonthlyBarChart() {
     return <div className="flex items-center justify-center h-[300px] text-[var(--muted-foreground)]">No data</div>;
   }
 
+  const money = (n: number) => formatCurrency(n, currency);
+  const series = [
+    { key: "income", label: "Income" },
+    { key: "expense", label: "Expense" },
+  ];
+  const points = data.map((d) => ({ label: d.name, values: { income: d.income, expense: d.expense } }));
+  const title = `Income and expenses by month, last ${data.length} months`;
+
   return (
     <div>
       <div className="flex items-center justify-end gap-1 mb-4">
@@ -37,7 +47,9 @@ export function MonthlyBarChart() {
           <button
             key={r}
             onClick={() => setRange(r)}
-            className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+            aria-pressed={range === r}
+            aria-label={`Last ${r} months`}
+            className={`min-h-10 rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
               range === r
                 ? "bg-[var(--primary)] text-white"
                 : "bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -47,6 +59,10 @@ export function MonthlyBarChart() {
           </button>
         ))}
       </div>
+      <ChartFigure
+        summary={summarizeSeries(title, points, series, money)}
+        table={seriesTable(title, points, series, money)}
+      >
       <ResponsiveContainer width="100%" height={350}>
         <BarChart data={data} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -75,6 +91,7 @@ export function MonthlyBarChart() {
           <Bar dataKey="expense" fill="var(--destructive)" name="Expense" radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
+      </ChartFigure>
     </div>
   );
 }

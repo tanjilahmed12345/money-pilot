@@ -202,7 +202,7 @@ export default function GoalsPage() {
         <div id="goals-summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Card id="total-saved">
             <p className="text-sm text-[var(--muted-foreground)]">Total Saved</p>
-            <p className="mt-1 text-xl font-bold text-[var(--success)] tabular-nums">{formatCurrency(totalSaved, currency, { compact: true })}</p>
+            <p className="mt-1 text-xl font-bold text-[var(--success-text)] tabular-nums">{formatCurrency(totalSaved, currency, { compact: true })}</p>
           </Card>
           <Card id="total-target">
             <p className="text-sm text-[var(--muted-foreground)]">Total Target</p>
@@ -273,12 +273,12 @@ export default function GoalsPage() {
                         )}
                       </div>
                       <div className="flex gap-1 shrink-0">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(g)}>
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(g)} aria-label={`Edit goal ${g.name}`} className="min-h-10 min-w-10">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                           </svg>
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => { deleteSavingsGoal(g.id); toast("Goal deleted"); }}>
+                        <Button variant="ghost" size="sm" aria-label={`Delete goal ${g.name}`} className="min-h-10 min-w-10" onClick={() => { deleteSavingsGoal(g.id); toast("Goal deleted"); }}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                             <path d="M18 6L6 18M6 6l12 12" />
                           </svg>
@@ -288,7 +288,7 @@ export default function GoalsPage() {
 
                     {/* Amounts */}
                     <div className="flex items-baseline gap-1 mt-2">
-                      <span className="text-lg font-bold tabular-nums" style={{ color: isComplete ? "var(--success)" : g.color }}>
+                      <span className="text-lg font-bold tabular-nums" style={{ color: isComplete ? "var(--success-text)" : g.color }}>
                         {formatCurrency(g.savedAmount, currency, { compact: true })}
                       </span>
                       <span className="text-sm text-[var(--muted-foreground)]">
@@ -300,9 +300,9 @@ export default function GoalsPage() {
                     {g.deadline && (
                       <div className="mt-2">
                         {isComplete ? (
-                          <p className="text-xs font-medium text-[var(--success)]">Goal reached!</p>
+                          <p className="text-xs font-medium text-[var(--success-text)]">Goal reached!</p>
                         ) : isOverdue ? (
-                          <p className="text-xs font-medium text-[var(--destructive)]">
+                          <p className="text-xs font-medium text-[var(--danger-text)]">
                             Overdue by {Math.abs(daysLeft!)} day{Math.abs(daysLeft!) !== 1 ? "s" : ""}
                           </p>
                         ) : (
@@ -317,12 +317,12 @@ export default function GoalsPage() {
                     {!isComplete && remaining > 0 && (
                       <div className="mt-2 space-y-1">
                         {behindPace && requiredMonthly !== null && (
-                          <p className="text-xs font-medium text-[var(--warning)]">
+                          <p className="text-xs font-medium text-[var(--warning-text)]">
                             You need to save {formatCurrency(requiredMonthly, currency, { compact: true })}/month to hit your goal
                           </p>
                         )}
                         {!behindPace && requiredMonthly !== null && monthlySavingsRate > 0 && (
-                          <p className="text-xs text-[var(--success)]">
+                          <p className="text-xs text-[var(--success-text)]">
                             On pace — saving {formatCurrency(monthlySavingsRate, currency, { compact: true })}/month
                           </p>
                         )}

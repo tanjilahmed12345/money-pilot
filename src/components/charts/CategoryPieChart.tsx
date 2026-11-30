@@ -5,6 +5,8 @@ import { useStore } from "@/store";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { formatCurrency, formatDate, getCurrentMonth, getMonthName } from "@/utils";
+import { ChartFigure } from "./ChartFigure";
+import { categoryTable, summarizeCategories } from "./chart-summary";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts";
 
 interface SliceData {
@@ -78,7 +80,7 @@ export function CategoryPieChart() {
     <>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={prev}>
+          <Button variant="ghost" size="sm" onClick={prev} aria-label="Previous month" className="min-h-10 min-w-10">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M15 18l-6-6 6-6" />
             </svg>
@@ -86,7 +88,7 @@ export function CategoryPieChart() {
           <span className="text-sm font-medium text-[var(--card-foreground)] min-w-[120px] text-center">
             {monthLabel}
           </span>
-          <Button variant="ghost" size="sm" onClick={next} disabled={isCurrentMonth}>
+          <Button variant="ghost" size="sm" onClick={next} disabled={isCurrentMonth} aria-label="Next month" className="min-h-10 min-w-10">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 18l6-6-6-6" />
             </svg>
@@ -104,6 +106,10 @@ export function CategoryPieChart() {
           No expenses this month
         </div>
       ) : (
+        <ChartFigure
+          summary={summarizeCategories(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency))}
+          table={categoryTable(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency), "Spent")}
+        >
         <ResponsiveContainer width="100%" height={350}>
           <PieChart>
             <Pie
@@ -135,6 +141,7 @@ export function CategoryPieChart() {
             <Legend />
           </PieChart>
         </ResponsiveContainer>
+        </ChartFigure>
       )}
 
       {/* Drill-down modal */}
@@ -163,7 +170,7 @@ export function CategoryPieChart() {
                     <p className="text-sm font-medium text-[var(--card-foreground)]">{t.title}</p>
                     <p className="text-xs text-[var(--muted-foreground)]">{formatDate(t.date)}</p>
                   </div>
-                  <span className="text-sm font-semibold text-[var(--destructive)]">
+                  <span className="text-sm font-semibold text-[var(--danger-text)]">
                     -{formatCurrency(t.amount, currency, { compact: true })}
                   </span>
                 </div>
