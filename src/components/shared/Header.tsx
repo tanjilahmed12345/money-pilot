@@ -101,10 +101,13 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  // On phones the search field lives in an overlay that covers the header bar; sm+ shows it inline.
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const mobileSearchBtnRef = useRef<HTMLButtonElement>(null);
 
   const results = searchIndex(query);
   const pageMeta = PAGE_META[pathname];
@@ -119,15 +122,30 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       .catch(() => {});
   }, []);
 
+  // The overlay input only becomes visible after this render, so focus it from an effect.
+  useEffect(() => {
+    if (mobileSearchOpen) inputRef.current?.focus();
+  }, [mobileSearchOpen]);
+
+  const closeMobileSearch = useCallback(() => {
+    setMobileSearchOpen(false);
+    setOpen(false);
+    setActiveIndex(-1);
+    mobileSearchBtnRef.current?.focus();
+  }, []);
+
   // Ctrl+K shortcut
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
+        // Below sm the input is hidden until the overlay is open.
+        setMobileSearchOpen(true);
         inputRef.current?.focus();
         setOpen(true);
       }
       if (e.key === "Escape") {
+        setMobileSearchOpen(false);
         setOpen(false);
         setUserMenuOpen(false);
         inputRef.current?.blur();
@@ -153,6 +171,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       router.push(path);
       setQuery("");
       setOpen(false);
+      setMobileSearchOpen(false);
       setActiveIndex(-1);
       if (hash) {
         const scrollToHash = () => {
@@ -214,8 +233,15 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       </div>
 
       {/* Center: Search */}
-      <div ref={dropdownRef} className="relative flex-1 max-w-md mx-4 hidden sm:block">
-        <div className="relative">
+      <div
+        ref={dropdownRef}
+        className={
+          mobileSearchOpen
+            ? "fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-2 border-b border-[var(--border)] bg-[var(--background)] px-4 sm:relative sm:inset-auto sm:z-auto sm:mx-4 sm:block sm:h-auto sm:max-w-md sm:flex-1 sm:border-0 sm:bg-transparent sm:px-0"
+            : "relative mx-4 hidden max-w-md flex-1 sm:block"
+        }
+      >
+        <div className="relative min-w-0 flex-1 sm:flex-none">
           <svg
             aria-hidden="true"
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]"
@@ -244,6 +270,16 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
             Ctrl K
           </kbd>
         </div>
+
+        {mobileSearchOpen && (
+          <button
+            type="button"
+            onClick={closeMobileSearch}
+            className="shrink-0 min-h-10 rounded-lg px-3 text-sm font-medium text-[var(--primary)] hover:bg-[var(--accent)] sm:hidden"
+          >
+            Cancel
+          </button>
+        )}
 
         {/* Search Results */}
         {open && results.length > 0 && (
@@ -305,7 +341,10 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       <div className="flex items-center gap-1 ml-auto shrink-0">
         {/* Mobile search trigger */}
         <button
-          onClick={() => { inputRef.current?.focus(); setOpen(true); }}
+          ref={mobileSearchBtnRef}
+          type="button"
+          onClick={() => setMobileSearchOpen(true)}
+          aria-expanded={mobileSearchOpen}
           className="sm:hidden flex h-10 w-10 items-center justify-center rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
           aria-label="Search"
         >
