@@ -50,7 +50,7 @@ export async function parseJson<S extends z.ZodType>(
     return [null, errorResponse(400, "Could not read request body")];
   }
   // Covers chunked bodies that carry no content-length header.
-  if (raw.length > maxBytes) {
+  if (Buffer.byteLength(raw, "utf8") > maxBytes) {
     return [null, errorResponse(413, "Request body too large")];
   }
 
@@ -71,7 +71,7 @@ export async function parseJson<S extends z.ZodType>(
 /**
  * Map a thrown error from Prisma to a response.
  * P2025 (record not found) -> 404, P2002 (unique constraint) -> 409, anything else -> generic 500.
- * Only the error name, code and first message line are logged: Prisma messages can embed row data.
+ * Only the error name, code, model and target columns are logged: Prisma messages can embed row data.
  */
 export function handlePrismaError(err: unknown, context: string): NextResponse {
   const code =
@@ -83,7 +83,7 @@ export function handlePrismaError(err: unknown, context: string): NextResponse {
   if (code === "P2002") return errorResponse(409, "Already exists");
 
   const name = err instanceof Error ? err.name : typeof err;
-  const firstLine = err instanceof Error ? err.message.split("\n")[0].slice(0, 200) : "";
-  console.error(`[api] ${context} failed`, { name, code, message: firstLine });
+  const meta = typeof err === "object" && err !== null ? (err as { meta?: { modelName?: unknown; target?: unknown } }).meta : undefined;
+  console.error(`[api] ${context} failed`, { name, code, model: meta?.modelName, target: meta?.target });
   return errorResponse(500, "Internal server error");
 }

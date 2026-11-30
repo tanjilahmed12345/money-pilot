@@ -14,7 +14,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T03 DONE `todayLocal()` / local month helpers replacing all `toISOString().split("T")[0]` (wrong day 00:00–06:00 in BD). Fix UTC parse of "YYYY-MM-DD". Unit tests.
 
 ## Phase 1 — Security & data integrity (Critical/High)
-- T10 PLANNED Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` ignored.
+- T10 DONE Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` accepted on create (UUID only, needed for optimistic updates); server-issued ids belong to T20.
 - T11 PLANNED Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
 - T12 PLANNED Auth hardening: rate limits on login, register, forgot-password and AI routes. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
 - T13 PLANNED Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
@@ -27,6 +27,8 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T22 PLANNED Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
 - T23 PLANNED Schema: user relations with onDelete Cascade; category FKs with SetNull; `@@index([userId, date])`; money as Decimal(14,2) (migration with data copy).
 - T24 PLANNED Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
+
+- T25 PLANNED Client data quirks found in T10: liability type read back as `other_liability` (client expects "other"); goals unlink sends `category: undefined` so it never persists; a bad CSV row 400s the whole import with no user feedback (show per-row errors).
 
 ## Phase 3 — UX
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.

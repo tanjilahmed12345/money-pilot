@@ -361,7 +361,7 @@ describe("lend-borrow schemas", () => {
     expect(ok(lendBorrowCreateSchema, { ...lbCreate, type: "gift" })).toBe(false);
     expect(ok(lendBorrowCreateSchema, { ...lbCreate, date: "2026-13-01" })).toBe(false);
     expect(ok(lendBorrowCreateSchema, { ...lbCreate, person: "p".repeat(201) })).toBe(false);
-    expect(ok(lendBorrowCreateSchema, { ...lbCreate, method: "m".repeat(101) })).toBe(false);
+    expect(ok(lendBorrowCreateSchema, { ...lbCreate, method: "m".repeat(201) })).toBe(false);
   });
 });
 
@@ -370,7 +370,7 @@ describe("settings schema", () => {
     expect(ok(settingsUpdateSchema, { theme: "dark" })).toBe(true);
     expect(ok(settingsUpdateSchema, { currency: "$" })).toBe(true);
     expect(ok(settingsUpdateSchema, { theme: "system", currency: "৳" })).toBe(true);
-    expect(ok(settingsUpdateSchema, {})).toBe(true);
+    expect(ok(settingsUpdateSchema, {})).toBe(false);
   });
   it("rejects userId, id, updatedAt, bad enum values", () => {
     for (const key of ["userId", "id", "updatedAt"]) {
@@ -386,13 +386,13 @@ describe("merchant map schemas", () => {
     expect(ok(merchantMapSetSchema, { merchant: "Starbucks", categoryId: "cat-food" })).toBe(true);
     expect(ok(merchantMapDeleteSchema, { merchant: "Starbucks" })).toBe(true);
   });
-  it("caps merchant at 100 chars and rejects blanks / extra keys", () => {
-    expect(ok(merchantMapSetSchema, { merchant: "m".repeat(100), categoryId: "c" })).toBe(true);
-    expect(ok(merchantMapSetSchema, { merchant: "m".repeat(101), categoryId: "c" })).toBe(false);
+  it("caps merchant at 200 chars (same as title) and rejects blanks / extra keys", () => {
+    expect(ok(merchantMapSetSchema, { merchant: "m".repeat(200), categoryId: "c" })).toBe(true);
+    expect(ok(merchantMapSetSchema, { merchant: "m".repeat(201), categoryId: "c" })).toBe(false);
     expect(ok(merchantMapSetSchema, { merchant: "   ", categoryId: "c" })).toBe(false);
     expect(ok(merchantMapSetSchema, { merchant: "x", categoryId: "c", userId: "u" })).toBe(false);
     expect(ok(merchantMapSetSchema, { merchant: 5, categoryId: "c" })).toBe(false);
-    expect(ok(merchantMapDeleteSchema, { merchant: "m".repeat(101) })).toBe(false);
+    expect(ok(merchantMapDeleteSchema, { merchant: "m".repeat(201) })).toBe(false);
     expect(ok(merchantMapDeleteSchema, {})).toBe(false);
   });
 });
@@ -415,7 +415,7 @@ describe("AI route schemas", () => {
     expect(ok(categorizeMerchantSchema, { merchant: "Starbucks", categories: cats })).toBe(true);
     expect(ok(categorizeMerchantSchema, { merchant: "Starbucks", categories: [...cats, { id: "x", name: "x" }] })).toBe(false);
     expect(ok(categorizeMerchantSchema, { merchant: "Starbucks", categories: [] })).toBe(false);
-    expect(ok(categorizeMerchantSchema, { merchant: "m".repeat(101), categories: cats })).toBe(false);
+    expect(ok(categorizeMerchantSchema, { merchant: "m".repeat(201), categories: cats })).toBe(false);
     expect(ok(categorizeMerchantSchema, { merchant: "", categories: cats })).toBe(false);
   });
 

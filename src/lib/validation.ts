@@ -28,7 +28,7 @@ export const LIMITS = {
   method: 100,
   notes: 2000,
   icon: 32,
-  merchant: 100,
+  merchant: 200, // must match title: TransactionForm saves title as the merchant
   categoryRef: 64,
   aiText: 5000,
   maxAmount: 1e12,
@@ -279,7 +279,8 @@ export const settingsUpdateSchema = z
     theme: z.enum(THEMES),
     currency: z.enum(CURRENCIES),
   })
-  .partial();
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
 
 // ─── Merchant map ──────────────────────────────────────────
 
