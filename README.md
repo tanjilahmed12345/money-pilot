@@ -8,7 +8,7 @@ Every page requires a signed-in account. Visiting any page while signed out redi
 
 | Page | Route | What it does |
 |---|---|---|
-| Dashboard | `/dashboard` | Stat cards, stats bar, budget alerts, spending anomaly alerts, month-over-month comparison, top spending, recent transactions, spending breakdown, cash flow trend, and the AI spending insight. |
+| Dashboard | `/dashboard` | Stat cards, stats bar, budget alerts, spending anomaly alerts, month-over-month comparison, top spending, recent transactions, spending breakdown, cash flow trend, and the AI spending insight. A new account with no transactions sees a dismissible "Get started" card instead, with a "Load demo data" option (three months of sample ৳ data, removable from the banner shown while it exists). |
 | Transactions | `/transactions` | Add, edit, delete and duplicate income, expense and transfer transactions. Filter by type, category, date range and amount, sort, search, and choose the page size. Filters are kept in the URL. |
 | Analytics | `/analytics` | An Overview tab (category pie chart, monthly bar chart, spending trend, anomaly cards) and a Trends tab (category trends over time and a this-month versus average table). |
 | Budget | `/budget` | Monthly budgets, overall or per category, with progress bars. Status turns to Warning at 75% and Critical at 90% of the budget. Copy the previous month's budgets into the selected month. |
