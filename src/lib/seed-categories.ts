@@ -12,7 +12,7 @@ type CategoryClient = { category: Pick<Prisma.TransactionClient["category"], "cr
  * still the global `id`, so for every user after the first the default ids collide: with
  * `skipDuplicates` (register, lazy seed) those users silently get no default categories,
  * and with strict mode (resets) the call throws P2002, which the routes return as 409 after
- * rolling back. Nothing is lost, but ship this code only after the migration has run.
+ * rolling back. Nothing is lost; /api/data shows the defaults until the migration runs.
  *
  * `skipDuplicates` (default true) makes the call idempotent and race-safe
  * (INSERT ... ON CONFLICT DO NOTHING), which register and the lazy seed in /api/data need.

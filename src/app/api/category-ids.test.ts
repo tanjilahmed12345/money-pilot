@@ -419,14 +419,15 @@ describe("GET /api/data lazy seed", () => {
     expect(data.categories.map((c) => c.id)).toEqual(DEFAULT_CATEGORIES.map((c) => c.id));
   });
 
-  it("a seed failure does not fail the data load: logs it and returns the categories as found", async () => {
+  it("a seed failure does not fail the data load: logs it and falls back to the defaults", async () => {
     fake.state.failOn = "category.createMany";
 
     const res = await getData();
 
     expect(res.status).toBe(200);
     const data = (await res.json()) as { categories: Row[]; transactions: unknown[] };
-    expect(data.categories).toEqual([]);
+    expect(ids(data.categories)).toEqual(DEFAULT_IDS);
+    expect(cats(B.userId)).toHaveLength(0); // fallback is response-only, nothing written
     expect(data.transactions).toEqual([]);
     expect(console.error).toHaveBeenCalledWith(
       "[GET /api/data] default category seed failed",
@@ -446,12 +447,12 @@ describe("GET /api/data lazy seed", () => {
     expect(ids(data.categories)).toEqual(DEFAULT_IDS);
   });
 
-  it("works for a user whose ids collide on the OLD schema (no throw; the colliding rows are skipped)", async () => {
+  it("works for a user whose ids collide on the OLD schema (no throw; response falls back to defaults)", async () => {
     fake.state.categoryKey = "global";
     giveDefaults(A.userId);
     const res = await getData();
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { categories: Row[] }).categories).toEqual([]);
+    expect(ids(((await res.json()) as { categories: Row[] }).categories)).toEqual(DEFAULT_IDS);
   });
 });
 

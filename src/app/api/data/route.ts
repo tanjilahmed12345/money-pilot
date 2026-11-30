@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
 import { seedDefaultCategories } from "@/lib/seed-categories";
+import { DEFAULT_CATEGORIES } from "@/lib/constants";
 
 // GET /api/data — fetch all data for the logged-in user
 export async function GET() {
@@ -54,6 +55,11 @@ export async function GET() {
         const e = seedError as { name?: string; code?: string };
         console.error("[GET /api/data] default category seed failed", { name: e?.name, code: e?.code });
       }
+    }
+    // Still none (seed failed, or the category migration has not run yet so the default ids
+    // collide with another user's): show the defaults so the UI stays usable, as before T11.
+    if (categories.length === 0) {
+      categories = DEFAULT_CATEGORIES.map((c) => ({ ...c, userId })) as typeof categories;
     }
 
     const merchantMap: Record<string, string> = {};

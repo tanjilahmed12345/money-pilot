@@ -1,3 +1,4 @@
+import { seedDefaultCategories } from "@/lib/seed-categories";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { createToken, getTokenCookieOptions } from "@/lib/auth";
@@ -20,7 +21,6 @@ const EXISTS = () =>
     { error: "An account with this email already exists" },
     { status: 409 }
   );
-import { seedDefaultCategories } from "@/lib/seed-categories";
 
 export async function POST(req: NextRequest) {
   try {

@@ -19,9 +19,10 @@ Until migration 4 runs, the app keeps working: session checks treat `tokenVersio
 (logout then cannot revoke other sessions) and rate limiting fails open (a server log line
 `[rate-limit] failing open` appears). Run it soon after the deploy to get both protections.
 
-Migration 5 must run BEFORE the category code ships. Without it, users who register after the
-first one get no default categories, and `/api/reset` and `/api/categories/reset` return 409
-(they roll back, so no data is lost).
+Until migration 5 runs, users who register after the first one get no stored default
+categories (the app shows the defaults instead, as before), and `/api/reset` and
+`/api/categories/reset` return 409 (they roll back, so no data is lost). After it runs, those
+users get real categories on their next load.
 
 ## Step 0. Back up first
 
