@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transaction } from "@/types";
 import {
@@ -184,9 +185,57 @@ describe("transactionsToCSV", () => {
     );
   });
 
-  it("doubles quotes in notes (current behaviour)", () => {
+  it("doubles quotes in notes", () => {
     const csv = transactionsToCSV([tx({ notes: 'said "hi"' })]);
     expect(csv.split("\n")[1]).toContain('"said ""hi"""');
+  });
+
+  it("escapes quotes in the title and every other text field", () => {
+    const csv = transactionsToCSV([
+      tx({ id: 'i"d', title: 'The "best" cafe', category: 'c"at' }),
+    ]);
+    expect(csv).toContain('"i""d","The ""best"" cafe",100,"expense","c""at"');
+  });
+
+  it("keeps commas and newlines inside quoted cells", () => {
+    const csv = transactionsToCSV([tx({ title: "Rice, dal, oil", notes: "line1\nline2" })]);
+    expect(csv).toContain('"Rice, dal, oil"');
+    expect(csv).toContain('"line1\nline2"');
+    const parsed = Papa.parse<string[]>(csv, { skipEmptyLines: true }).data;
+    expect(parsed).toHaveLength(2);
+    expect(parsed[1][1]).toBe("Rice, dal, oil");
+    expect(parsed[1][6]).toBe("line1\nline2");
+  });
+
+  it.each([
+    ['=HYPERLINK("http://evil.example","click")', `'=HYPERLINK(""http://evil.example"",""click"")`],
+    ["+1", "'+1"],
+    ["-2", "'-2"],
+    ["@SUM(A1:A9)", "'@SUM(A1:A9)"],
+    ["\tcmd", "'\tcmd"],
+    ["\rcmd", "'\rcmd"],
+  ])("prefixes a single quote on formula-like text %j", (title, cell) => {
+    const csv = transactionsToCSV([tx({ title })]);
+    expect(csv).toContain(`,"${cell}",100,`);
+  });
+
+  it("guards formula-like notes and categories too, but not safe text", () => {
+    const csv = transactionsToCSV([tx({ title: "a=b", notes: "=1+1", category: "@x" })]);
+    const row = csv.split("\n")[1];
+    expect(row).toContain('"a=b"');
+    expect(row).toContain(`"'=1+1"`);
+    expect(row).toContain(`"'@x"`);
+  });
+
+  it("writes amounts as bare numbers, even when negative", () => {
+    const csv = transactionsToCSV([
+      tx({ title: "Refund", amount: -12.5 }),
+      tx({ title: "Zero", amount: 0 }),
+    ]);
+    const rows = csv.split("\n");
+    expect(rows[1]).toContain(',"Refund",-12.5,"expense"');
+    expect(rows[2]).toContain(',"Zero",0,"expense"');
+    expect(csv).not.toContain("'-12.5");
   });
 
   it("returns only the header for an empty list", () => {
