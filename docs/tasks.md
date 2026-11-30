@@ -47,7 +47,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T37 DONE Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
-- T38 PLANNED Accessibility follow-ups (T33/T32/T42): move resolveDueDate into src/lib/recurring.ts (shared by due-this-week and recurring-apply); pure helper + test for Header search flat index/ARIA; transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
+- T38 IN_PROGRESS Accessibility follow-ups (T33/T32/T42): move resolveDueDate into src/lib/recurring.ts (shared by due-this-week and recurring-apply); pure helper + test for Header search flat index/ARIA; transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
 
 - T39 IN_PROGRESS Follow-ups (T30): category usage guard and reassign also cover savings goals (goal.category); test clicking Retry after Undo; replace the delete-failure toast when a restore is queued.
 
