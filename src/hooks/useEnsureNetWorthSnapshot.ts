@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "@/store";
 import { api } from "@/lib/api";
 import { currentMonthKey } from "@/utils/dates";
+import { createRerunGate, startRerunWatcher, type RerunGate } from "@/lib/rerun-watcher";
 
 /**
  * Once the store is hydrated, makes sure this month has a net-worth snapshot,
@@ -12,31 +13,36 @@ import { currentMonthKey } from "@/utils/dates";
  * (see POST /api/net-worth-snapshots/ensure), so repeated loads, several tabs
  * or a race never create a duplicate.
  *
+ * Runs on load and again when the local month changes while the tab is open (checked on
+ * `visibilitychange` to visible and once a minute), only if the month differs from the last
+ * successful run and never two at once (see `startRerunWatcher`).
+ *
  * Touches the store only through `mergeServerSnapshot`, which adds the returned
- * snapshot when that month is missing locally. Failures are logged and retried on the next app load.
+ * snapshot when that month is missing locally. A failed or skipped run (nothing tracked yet)
+ * is tried again at the next check.
  */
 export function useEnsureNetWorthSnapshot(ready: boolean) {
-  const attemptedMonth = useRef<string | null>(null);
+  const gate = useRef<RerunGate | null>(null);
 
   useEffect(() => {
     if (!ready) return;
-    const state = useStore.getState();
-    if (state.assets.length === 0 && state.liabilities.length === 0) return;
-
-    const month = currentMonthKey();
-    if (state.netWorthSnapshots.some((s) => s.month === month)) return;
-    if (attemptedMonth.current === month) return;
-    attemptedMonth.current = month;
-
-    api.netWorthSnapshots
-      .ensure(month)
-      .then(({ snapshot }) => {
-        if (!snapshot) return;
-        useStore.getState().mergeServerSnapshot(snapshot);
-      })
-      .catch((err) => {
-        attemptedMonth.current = null;
-        console.error("[ensureNetWorthSnapshot] Failed:", err instanceof Error ? err.message : err);
-      });
+    gate.current ??= createRerunGate();
+    return startRerunWatcher({
+      gate: gate.current,
+      currentKey: currentMonthKey,
+      run: async (month) => {
+        const state = useStore.getState();
+        if (state.assets.length === 0 && state.liabilities.length === 0) return false;
+        if (state.netWorthSnapshots.some((s) => s.month === month)) return true;
+        try {
+          const { snapshot } = await api.netWorthSnapshots.ensure(month);
+          if (snapshot) useStore.getState().mergeServerSnapshot(snapshot);
+          return true;
+        } catch (err) {
+          console.error("[ensureNetWorthSnapshot] Failed:", err instanceof Error ? err.message : err);
+          return false;
+        }
+      },
+    });
   }, [ready]);
 }

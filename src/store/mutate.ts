@@ -323,6 +323,15 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
   return task;
 }
 
+/**
+ * True while a mutation on entity key `key` (`slice:id`) is queued or in flight, or a bulk
+ * mutation fencing that key's whole slice is. Server replies that arrive meanwhile (recurring
+ * apply) use this to avoid overwriting a local change the server has not seen yet.
+ */
+export function hasPendingMutation(key: string): boolean {
+  return pending.has(key) || pending.has(barrierOf(sliceOf(key)));
+}
+
 /** Resolves when every queued mutation (including ones queued meanwhile) has settled. */
 export async function flushMutations(): Promise<void> {
   while (active.size > 0) await Promise.all([...active]);

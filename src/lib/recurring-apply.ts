@@ -99,6 +99,44 @@ interface Planned {
   truncated: boolean;
 }
 
+/** An occurrence id the user's own insert needs is already used by another user's row. */
+export class OccurrenceIdTakenError extends Error {
+  constructor() {
+    super("Recurring occurrence id is already used by another account");
+    this.name = "OccurrenceIdTakenError";
+  }
+}
+
+/**
+ * `createMany` with `skipDuplicates` inserted fewer rows than planned. Ids are deterministic per
+ * (user, item, due date), so the normal reason is that this user's own row for that occurrence
+ * already exists (an earlier apply, then the item's due date was edited back): fine, skip. If
+ * a missing id is NOT one of this user's rows, the id is taken by someone else's row (a
+ * client-chosen id on /api/transactions can squat it). Silently advancing nextDueDate would
+ * lose that occurrence for good, so throw: the caller's transaction rolls back (due date and
+ * every insert) and the route answers 500. Only the item ids and counts are logged.
+ */
+async function assertSkippedRowsAreMine(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  txRows: Prisma.TransactionCreateManyInput[],
+  planned: Planned[]
+) {
+  const ids = txRows.map((r) => r.id as string);
+  const mine = await tx.transaction.findMany({ where: { userId, id: { in: ids } }, select: { id: true } });
+  const have = new Set(mine.map((r) => r.id));
+  const missing = new Set(ids.filter((id) => !have.has(id)));
+  if (missing.size === 0) return;
+  const items = planned
+    .filter((p) => p.occurrences.some((o) => missing.has(o.id)))
+    .map((p) => p.id);
+  console.error("[recurring.apply] occurrence ids taken by another account; rolling back", {
+    items,
+    missing: missing.size,
+  });
+  throw new OccurrenceIdTakenError();
+}
+
 /**
  * Apply recurring transactions for one user inside the caller's database transaction.
  *
@@ -180,6 +218,7 @@ export async function applyRecurring(tx: Prisma.TransactionClient, req: ApplyReq
   if (txRows.length > 0) {
     const { count } = await tx.transaction.createMany({ data: txRows, skipDuplicates: true });
     applied = count;
+    if (count < txRows.length) await assertSkippedRowsAreMine(tx, userId, txRows, planned);
   }
 
   if (planned.length === 0) return { transactions: [], recurring: [], applied: 0, truncated: [] };

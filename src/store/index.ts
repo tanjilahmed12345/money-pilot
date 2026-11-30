@@ -17,7 +17,7 @@ import {
 } from "@/types";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
-import { upsertById } from "@/lib/upsert";
+import { mergeAppliedRecurring, mergeAppliedTransactions } from "@/store/recurring-merge";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
 import { LIMITS } from "@/lib/validation-rules";
@@ -577,8 +577,8 @@ export const useStore = create<Store>()(
     },
     applyRecurringResult: ({ transactions, recurring }) =>
       set((state) => ({
-        transactions: upsertById(state.transactions, transactions),
-        recurringTransactions: upsertById(state.recurringTransactions, recurring),
+        transactions: mergeAppliedTransactions(state.transactions, transactions),
+        recurringTransactions: mergeAppliedRecurring(state.recurringTransactions, recurring),
       })),
 
     // ─── Transactions ──────────────────────────────────────
