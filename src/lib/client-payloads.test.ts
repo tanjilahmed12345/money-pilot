@@ -25,7 +25,9 @@ const mocks = vi.hoisted(() => {
     {
       get(_t, model: string) {
         // Interactive transactions (lend-borrow, T22) run on the same proxy.
-        if (model === "$transaction") return async (fn: (tx: unknown) => unknown) => fn(prisma);
+        // The array form (demo-data removal) runs its operations; the function form gets the proxy.
+        if (model === "$transaction")
+          return async (fn: unknown) => (Array.isArray(fn) ? Promise.all(fn) : (fn as (tx: unknown) => unknown)(prisma));
         return new Proxy(
           {},
           {
@@ -90,6 +92,7 @@ import * as settingsRoute from "@/app/api/settings/route";
 import * as aiRoute from "@/app/api/ai-summary/route";
 import * as spendRoute from "@/app/api/spending-summary/route";
 import * as catMerchRoute from "@/app/api/categorize-merchant/route";
+import * as demoRemoveRoute from "@/app/api/demo-data/remove/route";
 
 import { useStore } from "@/store";
 import { flushMutations, resetMutationState } from "@/store/mutate";
@@ -132,6 +135,7 @@ const ROUTES: [RegExp, Mod, boolean][] = [
   [/^\/api\/ai-summary$/, aiRoute as Mod, false],
   [/^\/api\/spending-summary$/, spendRoute as Mod, false],
   [/^\/api\/categorize-merchant$/, catMerchRoute as Mod, false],
+  [/^\/api\/demo-data\/remove$/, demoRemoveRoute as Mod, false],
 ];
 
 interface Captured {
@@ -936,6 +940,41 @@ describe("client payloads: imports", () => {
     expect(Object.keys((captured[0].body as object[])[0]).sort()).toEqual(
       ["amount", "category", "date", "id", "notes", "title", "type"]
     );
+  });
+});
+
+// ─── Demo data (T31) ───────────────────────────────────────
+
+describe("client payloads: demo data", () => {
+  it("Load demo data: the bulk import, goal and budgets the store sends are all accepted by the real routes", async () => {
+    const res = store().loadDemoData();
+    expect(res).not.toBeNull();
+    const sent = await settle();
+    expectAllAccepted(sent);
+    const urls = sent.map((c) => `${c.method} ${c.url}`);
+    expect(urls.filter((u) => u === "POST /api/transactions/import")).toHaveLength(1);
+    expect(urls.filter((u) => u === "POST /api/savings-goals")).toHaveLength(1);
+    expect(urls.filter((u) => u === "POST /api/budgets")).toHaveLength(2);
+    expect(urls.some((u) => u.startsWith("DELETE"))).toBe(false);
+  });
+
+  it("Remove demo data: one POST accepted by the real route, every delete scoped to the user", async () => {
+    store().loadDemoData();
+    await settle();
+    captured = [];
+    mocks.calls.length = 0;
+    const ids = store().budgets.map((b) => b.id);
+    store().removeDemoData(ids);
+    const sent = await settle();
+    expectAllAccepted(sent, 1);
+    expect(sent[0].url).toBe("/api/demo-data/remove");
+    const sentBody = sent[0].body as { budgetIds: string[]; goalIds: string[] };
+    expect(sentBody.budgetIds.sort()).toEqual([...ids].sort());
+    expect(sentBody.goalIds).toHaveLength(1);
+    const deletes = mocks.calls.filter((c) => c.op === "deleteMany");
+    expect(deletes.map((c) => c.model).sort()).toEqual(["budget", "savingsGoal", "transaction"]);
+    for (const d of deletes) expect((d.arg as { where: { userId: string } }).where.userId).toBe("user-me");
+    expect(store().transactions).toEqual([]);
   });
 });
 

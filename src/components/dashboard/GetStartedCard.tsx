@@ -30,6 +30,9 @@ function StepMark({ step, index }: { step: GetStartedStep; index: number }) {
   );
 }
 
+/** Accessible name that keeps the visible text and adds which step it belongs to. */
+const actionLabel = (visible: string, step: GetStartedStep) => `${visible}: ${step.title}`;
+
 const ACTION_CLASS =
   "inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--secondary)] px-3 py-1.5 text-sm font-medium text-[var(--secondary-foreground)] transition-all hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:ring-offset-2";
 
@@ -79,15 +82,19 @@ export function GetStartedCard({ transactionCount, budgetCount, onDismiss, onLoa
                   <p className="text-xs text-[var(--muted-foreground)]">{step.description}</p>
                 </div>
                 {step.id === "transaction" ? (
-                  <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <Button size="sm" onClick={() => setAddOpen(true)} aria-label={actionLabel("Add", step)}>
                     Add
                   </Button>
                 ) : step.id === "demo" ? (
-                  <Button size="sm" variant="secondary" onClick={onLoadDemo}>
+                  <Button size="sm" variant="secondary" onClick={onLoadDemo} aria-label={actionLabel("Load demo data", step)}>
                     Load demo data
                   </Button>
                 ) : (
-                  <Link href={step.href ?? "/"} className={ACTION_CLASS}>
+                  <Link
+                    href={step.href ?? "/"}
+                    className={ACTION_CLASS}
+                    aria-label={actionLabel(step.id === "budget" ? "Set budget" : "Import", step)}
+                  >
                     {step.id === "budget" ? "Set budget" : "Import"}
                   </Link>
                 )}

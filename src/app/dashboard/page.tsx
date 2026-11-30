@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { StatCards } from "@/components/dashboard/StatCards";
 import { RecentTransactions } from "@/components/dashboard/RecentTransactions";
@@ -52,25 +52,42 @@ export default function DashboardPage() {
     writeDismissed(true);
   };
 
+  // Loading or removing swaps the layout and unmounts the button that was clicked, so focus would
+  // fall back to <body>. Move it to the page heading instead (a render later, once it is mounted).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest > 0) headingRef.current?.focus();
+  }, [focusRequest]);
+
   const handleLoadDemo = () => {
     const added = loadDemo();
-    if (added > 0) toast(`Loaded ${added} demo transactions`, "success");
+    if (added > 0) {
+      toast(`Loaded ${added} demo transactions`, "success");
+      setFocusRequest((n) => n + 1);
+    }
   };
 
   const handleRemoveDemo = () => {
-    const removed = removeDemo();
-    toast(
-      removed.transactionIds.length === 1
-        ? "Removed demo data (1 transaction)"
-        : `Removed demo data (${removed.transactionIds.length} transactions)`,
-      "success"
-    );
+    // The success toast waits for the server; a failure rolls the rows back and shows the retry toast.
+    const started = removeDemo((removed) => {
+      const n = removed.transactionIds.length;
+      toast(`Removed demo data (${n} transaction${n === 1 ? "" : "s"})`, "success");
+    });
+    if (started) setFocusRequest((n) => n + 1);
   };
+
+  const heading = (
+    <h2 ref={headingRef} tabIndex={-1} className="sr-only focus:outline-none">
+      {shouldShowGetStarted({ transactionCount, dismissed }) ? "Getting started" : "Dashboard overview"}
+    </h2>
+  );
 
   // A brand-new, empty account sees only the card: zero-value stats and empty charts are noise.
   if (shouldShowGetStarted({ transactionCount, dismissed })) {
     return (
       <div className="space-y-6">
+        {heading}
         <GetStartedCard
           transactionCount={transactionCount}
           budgetCount={budgetCount}
@@ -83,6 +100,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {heading}
       {hasDemo && <DemoDataBanner onRemove={handleRemoveDemo} />}
       <div id="budget-alerts"><BudgetAlerts /></div>
       <div id="spending-anomalies"><SpendingAnomalyAlerts /></div>

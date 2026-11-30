@@ -6,7 +6,7 @@
  * detection and the removal selection can be unit-tested.
  *
  * How demo rows are recognised (so Remove can never touch the user's own data):
- * - Transactions: `notes` is exactly `DEMO_NOTES` (data-based, survives a reload).
+ * - Transactions: `notes` is exactly `DEMO_NOTES` (or the legacy marker; data-based, survives a reload).
  * - Savings goal: the name ends with `DEMO_GOAL_SUFFIX` (data-based).
  * - Budgets have no name or notes column, so the ids created by "Load demo data" are remembered in
  *   localStorage (`DEMO_BUDGET_IDS_KEY`). Budgets are only ever created for a (category, month)
@@ -16,7 +16,11 @@ import type { Budget, Category, SavingsGoal, Transaction } from "@/types";
 import { addMonthsClamped, addMonthsToKey, monthKey, parseLocalDate, todayLocal } from "@/utils/dates";
 
 /** Exact `notes` value of every demo transaction. */
-export const DEMO_NOTES = "Demo data";
+export const DEMO_NOTES = "Demo data (MoneyPilot sample)";
+/** Marker written by the first version of the feature; still recognised for detection and removal. */
+export const LEGACY_DEMO_NOTES = "Demo data";
+/** Every `notes` value that marks a demo transaction (detection, removal selection, the server's delete filter). */
+export const DEMO_NOTES_MARKERS: readonly string[] = [DEMO_NOTES, LEGACY_DEMO_NOTES];
 /** Appended to the demo goal's name. */
 export const DEMO_GOAL_SUFFIX = " (Demo)";
 /** localStorage key holding the JSON array of demo budget ids. */
@@ -195,7 +199,7 @@ export function generateDemoData(opts: DemoDataOptions): DemoData {
 // ─── Detection and removal selection ───────────────────────
 
 export function isDemoTransaction(t: { notes?: string | null }): boolean {
-  return typeof t.notes === "string" && t.notes.trim() === DEMO_NOTES;
+  return typeof t.notes === "string" && DEMO_NOTES_MARKERS.includes(t.notes.trim());
 }
 
 export function isDemoGoal(g: { name?: string | null }): boolean {
@@ -232,6 +236,12 @@ export function selectDemoRows(
     budgetIds,
     total: transactionIds.length + goalIds.length + budgetIds.length,
   };
+}
+
+/** The remembered budget ids left after a removal confirmed by the server. */
+export function remainingBudgetIds(remembered: readonly string[], removedBudgetIds: readonly string[]): string[] {
+  const gone = new Set(removedBudgetIds);
+  return remembered.filter((id) => !gone.has(id));
 }
 
 // ─── Remembered budget ids (localStorage, always try/catch) ─

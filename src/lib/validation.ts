@@ -308,6 +308,18 @@ export const transactionImportSchema = z
   .array(transactionCreateSchema)
   .max(LIMITS.importRows, `At most ${LIMITS.importRows} transactions per import`);
 
+// ─── Demo data removal ─────────────────────────────────────
+
+/**
+ * POST /api/demo-data/remove. Demo transactions are found by their notes marker on the server;
+ * budgets have no marker column, so the client names the ids it remembers. Goals are named by id
+ * and the route additionally requires the demo name suffix.
+ */
+export const demoDataRemoveSchema = z.strictObject({
+  budgetIds: z.array(uuid).max(LIMITS.demoRemoveIds),
+  goalIds: z.array(uuid).max(LIMITS.demoRemoveIds),
+});
+
 // ─── AI routes ─────────────────────────────────────────────
 
 export const aiSummarySaveSchema = z.strictObject({

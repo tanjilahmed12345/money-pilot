@@ -18,6 +18,8 @@ export const LIMITS = {
   importRows: 5000,
   aiCategories: 100,
   aiSpendingRows: 100,
+  /** Max budget ids / goal ids named in one POST /api/demo-data/remove. */
+  demoRemoveIds: 20,
 } as const;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

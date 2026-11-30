@@ -204,6 +204,16 @@ export const api = {
       }),
   },
 
+  // ─── Demo data ────────────────────────────────────────────
+  demoData: {
+    /** Deletes the user's demo transactions (by notes marker) plus the named budgets and demo goals. */
+    remove: (body: { budgetIds: string[]; goalIds: string[] }) =>
+      request<{ transactions: number; budgets: number; goals: number }>("/demo-data/remove", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+  },
+
   // ─── Assets ───────────────────────────────────────────────
   assets: {
     list: () => request<Asset[]>("/assets"),

@@ -4,11 +4,14 @@ import {
   DEMO_GOAL_SUFFIX,
   DEMO_MONTHS,
   DEMO_NOTES,
+  DEMO_NOTES_MARKERS,
+  LEGACY_DEMO_NOTES,
   demoRangeStart,
   generateDemoData,
   isDemoGoal,
   isDemoTransaction,
   readDemoBudgetIds,
+  remainingBudgetIds,
   selectDemoRows,
   writeDemoBudgetIds,
 } from "./demo-data";
@@ -256,15 +259,30 @@ describe("demo row detection and removal selection", () => {
     expect(sel.budgetIds).toEqual([]);
   });
 
-  it("removing the selection leaves exactly the user's own rows", () => {
-    const all = [...own, ...demo.transactions];
-    const sel = selectDemoRows({ transactions: all, savingsGoals: [], budgets: [] }, []);
-    const drop = new Set(sel.transactionIds);
-    expect(all.filter((t) => !drop.has(t.id))).toEqual(own);
+  it("the marker is the new text, and the legacy 'Demo data' marker is still recognised", () => {
+    expect(DEMO_NOTES).toBe("Demo data (MoneyPilot sample)");
+    expect(LEGACY_DEMO_NOTES).toBe("Demo data");
+    const legacy = { id: "t-legacy", notes: LEGACY_DEMO_NOTES };
+    const current = { id: "t-current", notes: DEMO_NOTES };
+    const lookalike = { id: "t-look", notes: "Demo data (my sample)" };
+    const sel = selectDemoRows({ transactions: [legacy, current, lookalike], savingsGoals: [], budgets: [] }, []);
+    expect(sel.transactionIds).toEqual(["t-legacy", "t-current"]);
+    // Removal and the server's delete filter use the same list of markers.
+    expect([...DEMO_NOTES_MARKERS]).toEqual([DEMO_NOTES, LEGACY_DEMO_NOTES]);
+  });
+
+  it("generated transactions carry the new marker, not the legacy one", () => {
+    expect(demo.transactions.every((t) => t.notes === DEMO_NOTES)).toBe(true);
   });
 });
 
 describe("remembered demo budget ids", () => {
+  it("remainingBudgetIds drops only the ids the server removed", () => {
+    expect(remainingBudgetIds(["a", "b", "c"], ["b"])).toEqual(["a", "c"]);
+    expect(remainingBudgetIds(["a"], [])).toEqual(["a"]); // a failed removal reports nothing removed
+    expect(remainingBudgetIds([], ["x"])).toEqual([]);
+  });
+
   it("round-trips through storage and clears the key when empty", () => {
     const s = memoryStorage();
     expect(readDemoBudgetIds(s)).toEqual([]);

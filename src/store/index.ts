@@ -20,6 +20,8 @@ import { api, type RecurringApplyResult } from "@/lib/api";
 import { upsertById } from "@/lib/upsert";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
+import { LIMITS } from "@/lib/validation-rules";
+import { generateDemoData, isDemoGoal, selectDemoRows, type DemoSelection } from "@/lib/demo-data";
 import {
   FALLBACK_CATEGORY_ID,
   pairedTransactionFields,
@@ -136,6 +138,22 @@ interface LendBorrowSlice {
   deleteLendBorrow: (id: string) => void;
 }
 
+interface DemoSlice {
+  /**
+   * Adds the demo set for an empty account: one bulk transaction import, the goal (unless a demo
+   * goal already exists) and the budgets. Returns null (and changes nothing) when any transaction
+   * exists, which also makes a double call a no-op.
+   */
+  loadDemoData: () => { transactions: number; budgetIds: string[] } | null;
+  /**
+   * Removes the demo rows as ONE mutation (one request, one rollback, one failure toast). Demo
+   * transactions and the goal are found by data; `budgetIds` are the remembered demo budget ids.
+   * Returns the selection removed, or null when there is nothing to remove (so a double call is a
+   * no-op). `onSuccess` runs only after the server confirmed the delete.
+   */
+  removeDemoData: (budgetIds: string[], onSuccess?: (removed: DemoSelection) => void) => DemoSelection | null;
+}
+
 interface HydrationSlice {
   _dbHydrated: boolean;
   _hydrationError: string | null;
@@ -152,6 +170,7 @@ type Store = TransactionSlice &
   AiSummarySlice &
   SettingsSlice &
   LendBorrowSlice &
+  DemoSlice &
   HydrationSlice & {
     resetAll: () => void;
   };
@@ -967,6 +986,76 @@ export const useStore = create<Store>()(
           },
         };
       });
+    },
+
+    // ─── Demo data ─────────────────────────────────────────
+    loadDemoData: () => {
+      // Demo data is for an empty account only; never mix it into the user's own records.
+      if (get().transactions.length > 0) return null;
+
+      const data = generateDemoData({ categories: get().categories, existingBudgets: get().budgets });
+      // One request for all transactions. The import is optimistic, so a second call (double
+      // click) already sees transactions and returns above.
+      get().importTransactions(data.transactions);
+      // A demo goal can survive a failed import (the import rolls back, the goal does not), so a
+      // retry must not add a second one.
+      if (!get().savingsGoals.some(isDemoGoal)) get().addSavingsGoal(data.goal);
+
+      // Budgets have no marker column: report the ids this call creates so the caller can remember
+      // them. generateDemoData skipped every (category, month) the user already budgets, and
+      // setBudget applies synchronously, so these are always new rows.
+      const budgetIds: string[] = [];
+      for (const b of data.budgets) {
+        get().setBudget(b.category, b.amount, b.month);
+        const row = get().budgets.find((x) => x.category === b.category && x.month === b.month);
+        if (row) budgetIds.push(row.id);
+      }
+      return { transactions: data.transactions.length, budgetIds };
+    },
+    removeDemoData: (budgetIds, onSuccess) => {
+      const found = selectDemoRows(get(), budgetIds);
+      if (found.total === 0) return null;
+      // The server accepts at most LIMITS.demoRemoveIds budget and goal ids per request.
+      const removed: DemoSelection = {
+        transactionIds: found.transactionIds,
+        goalIds: found.goalIds.slice(0, LIMITS.demoRemoveIds),
+        budgetIds: found.budgetIds.slice(0, LIMITS.demoRemoveIds),
+        total: 0,
+      };
+      removed.total = removed.transactionIds.length + removed.goalIds.length + removed.budgetIds.length;
+
+      const drop: Record<"transactions" | "budgets" | "savingsGoals", Set<string>> = {
+        transactions: new Set(removed.transactionIds),
+        budgets: new Set(removed.budgetIds),
+        savingsGoals: new Set(removed.goalIds),
+      };
+      const slices = ["transactions", "budgets", "savingsGoals"] as const;
+
+      mutate(() => {
+        const before = Object.fromEntries(slices.map((s) => [s, [...rows(s)]])) as Record<
+          (typeof slices)[number],
+          AnyRow[]
+        >;
+        return {
+          action: "remove demo data",
+          bulk: [...slices],
+          rows: slices.flatMap((s) => [...drop[s]].map((id) => rowKey(s, id))),
+          apply: () => {
+            for (const s of slices) putRows(s, rows(s).filter((r) => !drop[s].has(idOf(s, r))));
+          },
+          // Removed rows come back unless a newer change touched them; rows added since stay.
+          rollback: (ctx) => {
+            for (const s of slices) rollbackReplace(s, before[s], [], ctx);
+          },
+          remote: () =>
+            api.demoData.remove({
+              budgetIds: removed.budgetIds.map(resolveId),
+              goalIds: removed.goalIds,
+            }),
+          onSuccess: () => onSuccess?.(removed),
+        };
+      });
+      return removed;
     },
 
     // ─── Settings ──────────────────────────────────────────
