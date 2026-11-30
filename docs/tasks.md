@@ -15,11 +15,11 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 1 — Security & data integrity (Critical/High)
 - T10 DONE Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` accepted on create (UUID only, needed for optimistic updates); server-issued ids belong to T20.
-- T11 PLANNED Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
-- T12 PLANNED Auth hardening: rate limits on login, register, forgot-password and AI routes. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
-- T13 PLANNED Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
+- T11 IN_PROGRESS Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
+- T12 IN_PROGRESS Auth hardening: rate limits on login, register, forgot-password and AI routes. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
+- T13 IN_PROGRESS Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
 - T14 PLANNED AI routes: requireAuth, input caps, generic errors, privacy note that data goes to Groq.
-- T15 PLANNED CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
+- T15 IN_PROGRESS CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
 
 ## Phase 2 — Correctness & reliability
 - T20 PLANNED Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
