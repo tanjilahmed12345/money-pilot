@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { api } from "@/lib/api";
 import {
   calcNextDueDate, isDueToday, isOverdue,
@@ -32,9 +33,9 @@ export default function RecurringPage() {
   }));
   const addRecurring = useStore((s) => s.addRecurring);
   const updateRecurring = useStore((s) => s.updateRecurring);
-  const deleteRecurring = useStore((s) => s.deleteRecurring);
   const applyRecurringResult = useStore((s) => s.applyRecurringResult);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
   const catMap = Object.fromEntries(categories.map((c) => [c.id, c]));
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -175,6 +176,7 @@ export default function RecurringPage() {
 
   return (
     <div className="space-y-6">
+      {deleteDialog}
       <div className="flex items-center justify-end">
         <Button onClick={openAdd}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -300,7 +302,7 @@ export default function RecurringPage() {
                         <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                       </svg>
                     </Button>
-                    <Button variant="ghost" size="sm" aria-label={`Delete ${r.title}`} className="min-h-10 min-w-10" onClick={() => { deleteRecurring(r.id); toast("Template deleted"); }}>
+                    <Button variant="ghost" size="sm" aria-label={`Delete ${r.title}`} className="min-h-10 min-w-10" onClick={() => requestDelete("recurring", r.id, r.title)}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                         <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                         <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />

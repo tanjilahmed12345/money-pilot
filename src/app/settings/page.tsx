@@ -1,26 +1,34 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import { useStore } from "@/store";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Currency, ThemeMode, Category } from "@/types";
-import { CURRENCY_OPTIONS } from "@/lib/constants";
+import { CURRENCY_OPTIONS, DEFAULT_CATEGORIES } from "@/lib/constants";
+import { countUsageOfAny, decideCategoryDelete, describeUsage } from "@/lib/category-usage";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { transactionsToCSV, downloadFile } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 export default function SettingsPage() {
   const {
     settings, setTheme, setCurrency, resetAll,
-    transactions, importTransactions, budgets,
-    categories, addCategory, updateCategory, deleteCategory, resetCategories,
+    transactions, importTransactions, budgets, recurringTransactions,
+    categories, addCategory, updateCategory, resetCategories, reassignCategoryAndDelete,
   } = useStore();
 
   const { toast } = useToast();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmResetCats, setConfirmResetCats] = useState(false);
+  // The category whose delete needs a decision (in use, or the last one), and where its rows move.
+  const [guardCatId, setGuardCatId] = useState<string | null>(null);
+  const [moveToId, setMoveToId] = useState("");
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
   const [catModal, setCatModal] = useState(false);
   const [editCat, setEditCat] = useState<Category | null>(null);
   const [catName, setCatName] = useState("");
@@ -86,8 +94,42 @@ export default function SettingsPage() {
     setCatModal(false);
   };
 
+  const refs = { transactions, budgets, recurringTransactions };
+
+  // Delete a category: unused -> at once with Undo; in use or the last one -> a dialog first.
+  const handleDeleteCategory = (cat: Category) => {
+    const decision = decideCategoryDelete(categories, refs, cat.id);
+    if (decision.action === "delete") {
+      requestDelete("category", cat.id, cat.name);
+      return;
+    }
+    setMoveToId(decision.action === "reassign" ? decision.target.id : "");
+    setGuardCatId(cat.id);
+  };
+
+  const guardCat = guardCatId ? categories.find((c) => c.id === guardCatId) ?? null : null;
+  const guardDecision = guardCat ? decideCategoryDelete(categories, refs, guardCat.id) : null;
+  const guardTargets = guardCat ? categories.filter((c) => c.id !== guardCat.id) : [];
+  const moveTarget = guardTargets.find((c) => c.id === moveToId) ?? guardTargets[0] ?? null;
+
+  const closeGuard = () => setGuardCatId(null);
+  const confirmGuard = () => {
+    if (guardCat && moveTarget && reassignCategoryAndDelete(guardCat.id, moveTarget.id)) {
+      toast(`Moved to ${moveTarget.name} and deleted ${guardCat.name}`);
+    }
+    closeGuard();
+  };
+
+  // Resetting removes every category that is not a default; count what still points at them.
+  const resetImpact = useMemo(() => {
+    const defaultIds = new Set(DEFAULT_CATEGORIES.map((c) => c.id));
+    const removed = new Set(categories.filter((c) => !defaultIds.has(c.id)).map((c) => c.id));
+    return { removedCount: removed.size, usage: countUsageOfAny({ transactions, budgets, recurringTransactions }, removed) };
+  }, [categories, transactions, budgets, recurringTransactions]);
+
   return (
     <div className="space-y-6">
+      {deleteDialog}
       {/* Appearance */}
       <Card id="appearance">
         <h2 className="text-lg font-semibold text-[var(--card-foreground)] mb-4">Appearance</h2>
@@ -118,7 +160,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-[var(--card-foreground)]">Categories</h2>
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={resetCategories}>
+            <Button variant="secondary" size="sm" onClick={() => setConfirmResetCats(true)}>
               Reset
             </Button>
             <Button size="sm" onClick={openAddCat}>
@@ -147,7 +189,7 @@ export default function SettingsPage() {
                     <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                   </svg>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => deleteCategory(cat.id)} aria-label={`Delete category ${cat.name}`} className="min-h-10 min-w-10">
+                <Button variant="ghost" size="sm" onClick={() => handleDeleteCategory(cat)} aria-label={`Delete category ${cat.name}`} className="min-h-10 min-w-10">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                     <path d="M18 6L6 18M6 6l12 12" />
                   </svg>
@@ -232,28 +274,76 @@ export default function SettingsPage() {
         </div>
       </Modal>
 
-      {/* Reset Confirm Modal */}
-      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Confirm Reset">
-        <p className="text-sm text-[var(--muted-foreground)] mb-4">
-          Are you sure you want to reset all data? This action cannot be undone.
-        </p>
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={() => setConfirmReset(false)} className="flex-1">
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              resetAll();
-              setConfirmReset(false);
-              toast("All data has been reset");
-            }}
-            className="flex-1"
-          >
-            Reset Everything
-          </Button>
-        </div>
-      </Modal>
+      {/* Reset all data: typed confirmation */}
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset all data?"
+        description="This permanently deletes all your transactions, budgets, goals, recurring items, assets, liabilities and settings, and restores the default categories. It cannot be undone."
+        confirmLabel="Reset everything"
+        requireText="RESET"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => {
+          resetAll();
+          setConfirmReset(false);
+          toast("All data has been reset");
+        }}
+      />
+
+      {/* Reset categories */}
+      <ConfirmDialog
+        open={confirmResetCats}
+        title="Reset categories?"
+        description={
+          <>
+            <p>
+              Your categories go back to the defaults: custom categories are removed and renamed ones get their
+              original names.
+              {resetImpact.removedCount > 0 && resetImpact.usage.total > 0
+                ? ` ${describeUsage(resetImpact.usage)} use the custom categories that will be removed and will no longer match a category.`
+                : ""}
+            </p>
+            <p className="mt-2">This cannot be undone.</p>
+          </>
+        }
+        confirmLabel="Reset categories"
+        onCancel={() => setConfirmResetCats(false)}
+        onConfirm={() => {
+          resetCategories();
+          setConfirmResetCats(false);
+          toast("Categories reset to defaults");
+        }}
+      />
+
+      {/* Category in use / last category */}
+      <ConfirmDialog
+        open={guardCat !== null && guardDecision !== null && guardDecision.action !== "delete"}
+        title={guardDecision?.action === "reassign" ? "Category is in use" : "Can't delete this category"}
+        description={
+          guardCat && guardDecision?.action === "reassign" ? (
+            <p>
+              <strong className="font-medium text-[var(--foreground)]">{guardCat.name}</strong> is used by{" "}
+              {describeUsage(guardDecision.usage)}. Move them to another category, then delete it.
+            </p>
+          ) : (
+            <p>You need at least one category. Add another category first, then delete this one.</p>
+          )
+        }
+        confirmLabel={moveTarget ? `Move them to ${moveTarget.name} and delete` : "Delete"}
+        hideConfirm={guardDecision?.action !== "reassign" || !moveTarget}
+        cancelLabel={guardDecision?.action === "reassign" ? "Cancel" : "OK"}
+        onCancel={closeGuard}
+        onConfirm={confirmGuard}
+      >
+        {guardDecision?.action === "reassign" && guardTargets.length > 1 && (
+          <Select
+            label="Move them to"
+            id="move-category-to"
+            value={moveTarget?.id ?? ""}
+            onChange={(e) => setMoveToId(e.target.value)}
+            options={guardTargets.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))}
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

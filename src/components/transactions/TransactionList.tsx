@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatDate, todayLocal, isLendBorrowTransaction } from "@/utils";
 import { isLockedPairedTransaction, pairedIdSet } from "@/lib/lend-borrow-pair";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -27,9 +28,9 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
     lendBorrowTransactions: s.lendBorrowTransactions,
   }));
   const pairedIds = useMemo(() => pairedIdSet(lendBorrowTransactions), [lendBorrowTransactions]);
-  const deleteTransaction = useStore((s) => s.deleteTransaction);
   const addTransaction = useStore((s) => s.addTransaction);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -61,11 +62,10 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
     toast("Transaction duplicated");
   }, [addTransaction, toast]);
 
-  const handleDelete = useCallback((e: React.MouseEvent, id: string) => {
+  const handleDelete = useCallback((e: React.MouseEvent, t: Transaction) => {
     e.stopPropagation();
-    deleteTransaction(id);
-    toast("Transaction deleted");
-  }, [deleteTransaction, toast]);
+    requestDelete("transaction", t.id, t.title);
+  }, [requestDelete]);
 
   const handleEditClick = useCallback((e: React.MouseEvent, t: Transaction) => {
     e.stopPropagation();
@@ -81,6 +81,7 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
 
   return (
     <div className="space-y-3">
+      {deleteDialog}
       <div className="space-y-2">
         {paginated.map((t) => {
           const cat = catMap[t.category];
@@ -147,7 +148,7 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
                       <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                     </svg>
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={(e) => handleDelete(e, t.id)} title="Delete" aria-label={`Delete ${t.title}`} className="min-h-10 min-w-10">
+                  <Button variant="ghost" size="sm" onClick={(e) => handleDelete(e, t)} title="Delete" aria-label={`Delete ${t.title}`} className="min-h-10 min-w-10">
                     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                       <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />

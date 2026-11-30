@@ -72,6 +72,7 @@ import * as txIdRoute from "@/app/api/transactions/[id]/route";
 import * as txImportRoute from "@/app/api/transactions/import/route";
 import * as catRoute from "@/app/api/categories/route";
 import * as catIdRoute from "@/app/api/categories/[id]/route";
+import * as catReassignRoute from "@/app/api/categories/[id]/reassign/route";
 import * as budgetRoute from "@/app/api/budgets/route";
 import * as budgetIdRoute from "@/app/api/budgets/[id]/route";
 import * as recRoute from "@/app/api/recurring/route";
@@ -113,6 +114,7 @@ const ROUTES: [RegExp, Mod, boolean][] = [
   [/^\/api\/transactions\/import$/, txImportRoute as Mod, false],
   [/^\/api\/transactions\/([^/]+)$/, txIdRoute as Mod, true],
   [/^\/api\/transactions$/, txRoute as Mod, false],
+  [/^\/api\/categories\/([^/]+)\/reassign$/, catReassignRoute as Mod, true],
   [/^\/api\/categories\/([^/]+)$/, catIdRoute as Mod, true],
   [/^\/api\/categories$/, catRoute as Mod, false],
   [/^\/api\/budgets\/([^/]+)$/, budgetIdRoute as Mod, true],
@@ -379,6 +381,18 @@ describe("client payloads: categories", () => {
         body: JSON.stringify(c),
       });
       expect(sent.status, c.id).toBe(201);
+    }
+  });
+
+  it("the move-and-delete body from api.categories.reassign passes validation for every default target (T30)", async () => {
+    // The mocked database is empty, so a valid request ends at 404 (categories not found), never 400.
+    for (const c of DEFAULT_CATEGORIES) {
+      const r = await dispatch("/api/categories/cat-pets/reassign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toId: c.id }),
+      });
+      expect(r.status, c.id).toBe(404);
     }
   });
 

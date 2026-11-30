@@ -27,6 +27,9 @@ import {
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
 import { LIMITS } from "@/lib/validation-rules";
+import { errorStatus } from "@/lib/api-error";
+import type { UndoPayload } from "@/lib/undo-delete";
+import { planBudgetReassign } from "@/lib/category-usage";
 import { generateDemoData, isDemoGoal, selectDemoRows, type DemoSelection } from "@/lib/demo-data";
 import {
   FALLBACK_CATEGORY_ID,
@@ -161,6 +164,21 @@ interface DemoSlice {
   removeDemoData: (budgetIds: string[], onSuccess?: (removed: DemoSelection) => void) => DemoSelection | null;
 }
 
+interface UndoSlice {
+  /**
+   * Undo of a delete (T30): re-creates the row with the SAME id and fields through the create
+   * endpoint (lend/borrow: both rows). Queued behind any delete of that row still in flight, so
+   * the server sees delete then create. A 409 counts as success (the row is already there).
+   */
+  restoreDeleted: (payload: UndoPayload) => void;
+  /**
+   * "Move them to <target> and delete" (T30): moves every transaction, recurring item and budget
+   * of `fromId` to `toId` and deletes `fromId` as ONE optimistic mutation and ONE request. Returns
+   * false (and changes nothing) when either category is missing or they are the same.
+   */
+  reassignCategoryAndDelete: (fromId: string, toId: string) => boolean;
+}
+
 interface HydrationSlice {
   _dbHydrated: boolean;
   _hydrationError: string | null;
@@ -178,6 +196,7 @@ type Store = TransactionSlice &
   SettingsSlice &
   LendBorrowSlice &
   DemoSlice &
+  UndoSlice &
   HydrationSlice & {
     resetAll: () => void;
   };
@@ -503,6 +522,85 @@ export const useStore = create<Store>()(
           };
         });
       }
+    };
+
+    // ─── Undo of deletes (T30) ───────────────────────────────
+
+    /** An undo's create answering 409 means the row is already on the server: that is success. */
+    const tolerateConflict = (remote: () => Promise<unknown>) => async () => {
+      try {
+        return await remote();
+      } catch (err) {
+        if (errorStatus(err) === 409) return undefined;
+        throw err;
+      }
+    };
+
+    /** Put `row` back at `index` (clamped), replacing any copy with the same id. */
+    const insertAt = (slice: ListSlice, row: AnyRow, index: number) => {
+      const id = idOf(slice, row);
+      const next = rows(slice).filter((x) => idOf(slice, x) !== id);
+      next.splice(Math.max(0, Math.min(index, next.length)), 0, row);
+      putRows(slice, next);
+    };
+
+    /**
+     * Re-create a deleted row with its original id. Keyed on the row, so it runs after a delete of
+     * the same row that is still in flight (per-key queue); the optimistic row appears at once.
+     */
+    const restoreRow = (
+      slice: ListSlice,
+      row: AnyRow,
+      index: number,
+      action: string,
+      remote: () => Promise<unknown>,
+      onSuccess?: (result: unknown, ctx: { idle(key: string): boolean }) => void
+    ) => {
+      const add = rowAdd(slice, row);
+      return mutate(() => ({
+        action,
+        keys: [add.rk],
+        rows: [add.rk],
+        creates: add.rk,
+        apply: () => insertAt(slice, row, index),
+        rollback: add.rollback,
+        remote: tolerateConflict(remote),
+        onSuccess,
+      }));
+    };
+
+    /**
+     * Lend/borrow entry plus its paired transaction (deterministic id) as one optimistic change
+     * and one request: shared by addLendBorrow and the undo of a delete.
+     */
+    const createLendBorrowRows = (
+      item: LendBorrowTransaction,
+      cat: string,
+      opts: { action: string; index?: number; tolerateConflict?: boolean }
+    ) => {
+      const paired: Transaction = { ...pairedTransactionFields(item, cat), id: pairedTransactionId(item.id) };
+      const call = () => api.lendBorrow.create({ ...item, category: cat });
+      mutate(() => {
+        const lb = rowAdd("lendBorrowTransactions", item as unknown as AnyRow);
+        const tx = rowAdd("transactions", paired as unknown as AnyRow);
+        return {
+          action: opts.action,
+          keys: [lb.rk, tx.rk],
+          rows: [lb.rk, tx.rk],
+          creates: [lb.rk, tx.rk],
+          apply: () => {
+            if (opts.index === undefined) lb.apply();
+            else insertAt("lendBorrowTransactions", item as unknown as AnyRow, opts.index);
+            tx.apply();
+          },
+          // The server never saw either row.
+          rollback: () => {
+            lb.rollback();
+            tx.rollback();
+          },
+          remote: opts.tolerateConflict ? tolerateConflict(call) : call,
+        };
+      });
     };
 
     /** Savings add/withdraw: a delta applied on the server, undone locally by its inverse. */
@@ -901,28 +999,7 @@ export const useStore = create<Store>()(
     // here both rows change optimistically and roll back together.
     addLendBorrow: (t, category) => {
       const item: LendBorrowTransaction = { ...t, id: crypto.randomUUID() };
-      const cat = category ?? defaultLendBorrowCategory();
-      const paired: Transaction = { ...pairedTransactionFields(item, cat), id: pairedTransactionId(item.id) };
-      mutate(() => {
-        const lb = rowAdd("lendBorrowTransactions", item as unknown as AnyRow);
-        const tx = rowAdd("transactions", paired as unknown as AnyRow);
-        return {
-          action: "add lend/borrow entry",
-          keys: [lb.rk, tx.rk],
-          rows: [lb.rk, tx.rk],
-          creates: [lb.rk, tx.rk],
-          apply: () => {
-            lb.apply();
-            tx.apply();
-          },
-          // The server never saw either row.
-          rollback: () => {
-            lb.rollback();
-            tx.rollback();
-          },
-          remote: () => api.lendBorrow.create({ ...item, category: cat }),
-        };
-      });
+      createLendBorrowRows(item, category ?? defaultLendBorrowCategory(), { action: "add lend/borrow entry" });
     },
     updateLendBorrow: (id, updates, category) => {
       mutate(() => {
@@ -1082,6 +1159,111 @@ export const useStore = create<Store>()(
         };
       });
       return removed;
+    },
+
+    // ─── Undo of deletes (T30) ─────────────────────────────
+    restoreDeleted: (p) => {
+      switch (p.kind) {
+        case "transaction":
+          restoreRow("transactions", p.row as unknown as AnyRow, p.index, "restore transaction", () =>
+            api.transactions.create(p.row)
+          );
+          return;
+        case "category":
+          restoreRow("categories", p.row as unknown as AnyRow, p.index, "restore category", () =>
+            api.categories.create(p.row)
+          );
+          return;
+        case "budget":
+          restoreRow(
+            "budgets",
+            p.row as unknown as AnyRow,
+            p.index,
+            "restore budget",
+            () => api.budgets.set(p.row.category, p.row.amount, p.row.month, p.row.id),
+            // The budget upsert keeps an existing row for the same category+month (and its id).
+            (result, ctx) => adoptBudgetIds([[p.row.id, (result as { id?: unknown } | null)?.id]], ctx.idle)
+          );
+          return;
+        case "recurring":
+          restoreRow("recurringTransactions", p.row as unknown as AnyRow, p.index, "restore recurring transaction", () =>
+            api.recurring.create(p.row)
+          );
+          return;
+        case "goal":
+          restoreRow("savingsGoals", p.row as unknown as AnyRow, p.index, "restore savings goal", () =>
+            api.savingsGoals.create(p.row)
+          );
+          return;
+        case "asset":
+          restoreRow("assets", p.row as unknown as AnyRow, p.index, "restore asset", () => api.assets.create(p.row));
+          return;
+        case "liability":
+          restoreRow("liabilities", p.row as unknown as AnyRow, p.index, "restore liability", () =>
+            api.liabilities.create(p.row)
+          );
+          return;
+        case "lendBorrow":
+          // Both rows again: the server re-creates the entry and its paired transaction.
+          createLendBorrowRows(p.row, p.pairedCategory ?? defaultLendBorrowCategory(), {
+            action: "restore lend/borrow entry",
+            index: p.index,
+            tolerateConflict: true,
+          });
+          return;
+      }
+    },
+    reassignCategoryAndDelete: (fromId, toId) => {
+      const st = get();
+      if (fromId === toId) return false;
+      if (!st.categories.some((c) => c.id === fromId) || !st.categories.some((c) => c.id === toId)) return false;
+      const slices = ["transactions", "recurringTransactions", "budgets"] as const;
+      mutate(() => {
+        const removal = rowRemoval("categories", fromId);
+        const before = Object.fromEntries(slices.map((s) => [s, [...rows(s)]])) as Record<
+          (typeof slices)[number],
+          AnyRow[]
+        >;
+        const plan = planBudgetReassign(get().budgets, fromId, toId);
+        const moving = new Set(plan.moveBudgetIds);
+        const dropping = new Set(plan.dropBudgetIds);
+        const touchedRows = [
+          removal.rk,
+          ...before.transactions.filter((r) => r.category === fromId).map((r) => rowKey("transactions", idOf("transactions", r))),
+          ...before.recurringTransactions
+            .filter((r) => r.category === fromId)
+            .map((r) => rowKey("recurringTransactions", idOf("recurringTransactions", r))),
+          ...[...moving, ...dropping].map((id) => rowKey("budgets", id)),
+        ];
+        const recategorise = (list: AnyRow[]) =>
+          list.map((r) => (r.category === fromId ? { ...r, category: toId } : r));
+        return {
+          action: "move category and delete it",
+          keys: [removal.rk, rowKey("categories", toId)],
+          bulk: [...slices],
+          rows: touchedRows,
+          // No notFoundIsSuccess: a 404 means a category is missing, so the move did not happen.
+          apply: () => {
+            putRows("transactions", recategorise(rows("transactions")));
+            putRows("recurringTransactions", recategorise(rows("recurringTransactions")));
+            putRows(
+              "budgets",
+              rows("budgets")
+                .filter((r) => !dropping.has(idOf("budgets", r)))
+                .map((r) => (moving.has(idOf("budgets", r)) ? { ...r, category: toId } : r))
+            );
+            removal.apply();
+          },
+          // Rows come back unless a newer change touched them; rows added since stay.
+          rollback: (ctx) => {
+            for (const s of slices) rollbackReplace(s, before[s], [], ctx);
+            removal.rollback();
+          },
+          remote: () => api.categories.reassign(fromId, toId),
+          cleanup: removal.cleanup,
+        };
+      });
+      return true;
     },
 
     // ─── Settings ──────────────────────────────────────────

@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 
 const NetWorthChart = dynamic(
   () => import("@/components/charts/NetWorthChart").then((m) => m.NetWorthChart),
@@ -52,12 +53,11 @@ export default function NetWorthPage() {
   }));
   const addAsset = useStore((s) => s.addAsset);
   const updateAsset = useStore((s) => s.updateAsset);
-  const deleteAsset = useStore((s) => s.deleteAsset);
   const addLiability = useStore((s) => s.addLiability);
   const updateLiability = useStore((s) => s.updateLiability);
-  const deleteLiability = useStore((s) => s.deleteLiability);
   const takeSnapshot = useStore((s) => s.takeSnapshot);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
 
   const [assetModal, setAssetModal] = useState(false);
   const [liabilityModal, setLiabilityModal] = useState(false);
@@ -146,22 +146,22 @@ export default function NetWorthPage() {
     takeSnapshot(getCurrentMonth());
   };
 
+  // The net-worth snapshot follows the data: after the delete and again after an Undo.
+  const snapshotNow = () => takeSnapshot(getCurrentMonth());
+
   const handleDeleteAsset = (id: string) => {
-    deleteAsset(id);
-    toast("Asset deleted");
-    takeSnapshot(getCurrentMonth());
+    requestDelete("asset", id, assets.find((a) => a.id === id)?.name ?? "this asset", { onChange: snapshotNow });
   };
 
   const handleDeleteLiability = (id: string) => {
-    deleteLiability(id);
-    toast("Liability deleted");
-    takeSnapshot(getCurrentMonth());
+    requestDelete("liability", id, liabilities.find((l) => l.id === id)?.name ?? "this liability", { onChange: snapshotNow });
   };
 
   const hasData = assets.length > 0 || liabilities.length > 0;
 
   return (
     <div className="space-y-6">
+      {deleteDialog}
       {/* Summary */}
       {hasData && (
         <div id="networth-summary" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">

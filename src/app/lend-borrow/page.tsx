@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { Select } from "@/components/ui/Select";
 import { amountToInput, focusFirstInvalid, formatCurrency, formatDate, todayLocal, validateAmount } from "@/utils";
 import { FALLBACK_CATEGORY_ID, pairedTransactionId } from "@/lib/lend-borrow-pair";
@@ -63,8 +64,8 @@ export default function LendBorrowPage() {
   // The store creates, updates and deletes the paired transaction together with the entry.
   const addLendBorrow = useStore((s) => s.addLendBorrow);
   const updateLendBorrow = useStore((s) => s.updateLendBorrow);
-  const deleteLendBorrow = useStore((s) => s.deleteLendBorrow);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
 
   // The user's "Others" category when it exists, else the seeded default id.
   const othersId = useMemo(
@@ -191,6 +192,7 @@ export default function LendBorrowPage() {
 
   return (
     <div className="space-y-6">
+      {deleteDialog}
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
@@ -253,7 +255,10 @@ export default function LendBorrowPage() {
           currency={currency}
           onBack={() => setSelectedPerson(null)}
           onEdit={openEdit}
-          onDelete={(id) => { deleteLendBorrow(id); toast("Transaction deleted"); }}
+          onDelete={(id) => {
+            const row = lendBorrowTransactions.find((r) => r.id === id);
+            requestDelete("lendBorrow", id, row ? `${row.type === "lent" ? "loan to" : "borrowing from"} ${row.person}` : "this entry");
+          }}
           onSettle={() => handleSettle(selectedPersonData)}
           onAddNew={(type) => openAdd(selectedPersonData.name, type)}
         />

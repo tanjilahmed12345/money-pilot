@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName, isMonthKey, shiftMonthKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 
 function getStatusColor(spent: number, budget: number) {
   const pct = (spent / budget) * 100;
@@ -45,8 +46,8 @@ export default function BudgetPage() {
   }));
   const setBudget = useStore((s) => s.setBudget);
   const copyBudgets = useStore((s) => s.copyBudgets);
-  const deleteBudget = useStore((s) => s.deleteBudget);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("overall");
   const [amount, setAmount] = useState("");
@@ -130,6 +131,7 @@ export default function BudgetPage() {
 
   return (
     <div className="space-y-6">
+      {deleteDialog}
       <div className="flex items-center justify-between">
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Budget month">
           <Button
@@ -248,7 +250,7 @@ export default function BudgetPage() {
                       </Badge>
                     </div>
                   </div>
-                  <Button variant="ghost" size="sm" aria-label="Delete budget" className="min-h-10 min-w-10" onClick={() => { deleteBudget(b.id); toast("Budget deleted"); }}>
+                  <Button variant="ghost" size="sm" aria-label="Delete budget" className="min-h-10 min-w-10" onClick={() => requestDelete("budget", b.id, `${catMap[b.category]?.name ?? "Overall"} budget`)}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                       <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />

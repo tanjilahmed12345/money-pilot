@@ -169,6 +169,11 @@ export const categoryUpdateSchema = z
   .partial()
   .refine(nonEmpty, NON_EMPTY_MSG);
 
+/** POST /api/categories/:id/reassign: the category that takes over the deleted one's rows. */
+export const categoryReassignSchema = z.strictObject({
+  toId: categoryId,
+});
+
 // ─── Budgets ───────────────────────────────────────────────
 
 /**

@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { amountToInput, validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 
 function getDaysRemaining(deadline: string): number | null {
   if (!deadline || !isDateOnly(deadline)) return null;
@@ -48,10 +49,10 @@ export default function GoalsPage() {
   }));
   const addSavingsGoal = useStore((s) => s.addSavingsGoal);
   const updateSavingsGoal = useStore((s) => s.updateSavingsGoal);
-  const deleteSavingsGoal = useStore((s) => s.deleteSavingsGoal);
   const addToSavings = useStore((s) => s.addToSavings);
   const withdrawFromSavings = useStore((s) => s.withdrawFromSavings);
   const { toast } = useToast();
+  const { requestDelete, dialog: deleteDialog } = useUndoableDelete();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [fundModal, setFundModal] = useState<SavingsGoal | null>(null);
@@ -188,6 +189,7 @@ export default function GoalsPage() {
 
   return (
     <div className="space-y-6">
+      {deleteDialog}
       <div className="flex items-center justify-end">
         <Button onClick={openAdd}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -278,7 +280,7 @@ export default function GoalsPage() {
                             <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                           </svg>
                         </Button>
-                        <Button variant="ghost" size="sm" aria-label={`Delete goal ${g.name}`} className="min-h-10 min-w-10" onClick={() => { deleteSavingsGoal(g.id); toast("Goal deleted"); }}>
+                        <Button variant="ghost" size="sm" aria-label={`Delete goal ${g.name}`} className="min-h-10 min-w-10" onClick={() => requestDelete("goal", g.id, g.name)}>
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--destructive)" strokeWidth="2">
                             <path d="M18 6L6 18M6 6l12 12" />
                           </svg>

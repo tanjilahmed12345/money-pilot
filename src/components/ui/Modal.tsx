@@ -10,9 +10,11 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   className?: string;
+  /** Id of the element that describes the dialog (aria-describedby). */
+  describedBy?: string;
 }
 
-export function Modal({ open, onClose, title, children, className }: ModalProps) {
+export function Modal({ open, onClose, title, children, className, describedBy }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -34,6 +36,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         tabIndex={-1}
         className={cn(
           "w-full max-w-lg max-h-full overflow-y-auto rounded-xl bg-[var(--card)] p-6 shadow-xl outline-none animate-in fade-in zoom-in-95 motion-reduce:animate-none",

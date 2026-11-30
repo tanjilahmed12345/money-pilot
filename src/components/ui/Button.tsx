@@ -5,6 +5,8 @@ import { cn } from "@/utils";
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   size?: "sm" | "md" | "lg";
+  /** React 19 passes `ref` as a normal prop. */
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 const variants = {

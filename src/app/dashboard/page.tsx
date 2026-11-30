@@ -13,6 +13,7 @@ import { AiSpendingSummary } from "@/components/dashboard/AiSpendingSummary";
 import { GetStartedCard } from "@/components/dashboard/GetStartedCard";
 import { DemoDataBanner } from "@/components/dashboard/DemoDataBanner";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { useDemoData } from "@/hooks/useDemoData";
@@ -34,7 +35,8 @@ export default function DashboardPage() {
     budgetCount: s.budgets.length,
   }));
   const { toast } = useToast();
-  const { hasDemo, loadDemo, removeDemo } = useDemoData();
+  const { selection, hasDemo, loadDemo, removeDemo } = useDemoData();
+  const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
   const [dismissed, setDismissed] = useState(() => readDismissed());
 
   // Forget the dismissal once there is data, so the card returns if the data is emptied again.
@@ -69,6 +71,7 @@ export default function DashboardPage() {
   };
 
   const handleRemoveDemo = () => {
+    setConfirmRemoveDemo(false);
     // The success toast waits for the server; a failure rolls the rows back and shows the retry toast.
     const started = removeDemo((removed) => {
       const n = removed.transactionIds.length;
@@ -101,7 +104,17 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {heading}
-      {hasDemo && <DemoDataBanner onRemove={handleRemoveDemo} />}
+      {hasDemo && <DemoDataBanner onRemove={() => setConfirmRemoveDemo(true)} />}
+      <ConfirmDialog
+        open={confirmRemoveDemo && hasDemo}
+        title="Remove demo data?"
+        description={`This deletes the sample data: ${selection.transactionIds.length} transaction${selection.transactionIds.length === 1 ? "" : "s"}${
+          selection.budgetIds.length > 0 ? `, ${selection.budgetIds.length} budget${selection.budgetIds.length === 1 ? "" : "s"}` : ""
+        }${selection.goalIds.length > 0 ? ` and ${selection.goalIds.length} savings goal${selection.goalIds.length === 1 ? "" : "s"}` : ""}. Your own entries are not touched. This cannot be undone.`}
+        confirmLabel="Remove demo data"
+        onCancel={() => setConfirmRemoveDemo(false)}
+        onConfirm={handleRemoveDemo}
+      />
       <div id="budget-alerts"><BudgetAlerts /></div>
       <div id="spending-anomalies"><SpendingAnomalyAlerts /></div>
       <div id="stat-cards"><StatCards /></div>
