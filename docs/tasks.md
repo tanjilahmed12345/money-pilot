@@ -34,7 +34,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T26 DONE Follow-ups (T24/T21/T20): [store action for snapshot merge done in T20]; re-run ensure and recurring apply on month change/visibilitychange; recurring merge should update only nextDueDate on existing rows (T21 review); hook/store tests for useApplyRecurring and applyRecurringResult; detect squatted deterministic ids in recurring apply.
 
-- T27 PLANNED Follow-ups (T26 review): exponential backoff in rerun-watcher on failure (cap ~10 min); recurring apply skips only a squatted item instead of rolling back all; reconcile a nextDueDate merge skipped due to a pending edit (merge when the key clears); hook tests for useApplyRecurring/useEnsureNetWorthSnapshot.
+- T27 IN_PROGRESS Follow-ups (T26 review): exponential backoff in rerun-watcher on failure (cap ~10 min); recurring apply skips only a squatted item instead of rolling back all; reconcile a nextDueDate merge skipped due to a pending edit (merge when the key clears); hook tests for useApplyRecurring/useEnsureNetWorthSnapshot.
 
 ## Phase 3 — UX
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
