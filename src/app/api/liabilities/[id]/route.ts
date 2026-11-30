@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
 import { handlePrismaError, parseJson } from "@/lib/api-utils";
 import { liabilityUpdateSchema } from "@/lib/validation";
+import { liabilityToClient } from "@/lib/liability-type";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -20,7 +21,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       where: { id, userId: session.userId },
       data: body,
     });
-    return NextResponse.json(liability);
+    return NextResponse.json(liabilityToClient(liability));
   } catch (e) {
     return handlePrismaError(e, "liabilities.update");
   }

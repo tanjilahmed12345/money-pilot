@@ -128,7 +128,8 @@ export default function GoalsPage() {
       icon: icon.trim(),
       color,
       deadline,
-      category: linkedCategory || undefined,
+      // null, not undefined: JSON.stringify drops undefined, so an unlink would never reach the server.
+      category: linkedCategory || null,
     };
     if (editItem) {
       // No savedAmount on edit: it changes only through add/withdraw (server-side deltas), so an

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { Fragment, useState, useRef, useCallback } from "react";
 import { useStore } from "@/store";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { TransactionType } from "@/types";
@@ -11,7 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { formatCurrency, formatDate } from "@/utils";
-import { parseCsv, csvRowsToTransactions, CsvRow } from "@/lib/csv-import";
+import { parseCsv, csvRowsToTransactions, updateCsvRow, CsvRow } from "@/lib/csv-import";
+import { LIMITS } from "@/lib/validation-rules";
 
 type Step = "upload" | "preview" | "done";
 
@@ -61,39 +62,42 @@ export default function ImportPage() {
     if (fileRef.current) fileRef.current.value = "";
   }, [categories, transactions, merchantMap, toast]);
 
+  // Rows with errors can be edited (then revalidated) or left out; they are never imported.
+  const editRow = (id: string, patch: Parameters<typeof updateCsvRow>[1]) => {
+    setRows((prev) => prev.map((r) => r.id === id ? updateCsvRow(r, patch) : r));
+  };
+
   const toggleRow = (id: string) => {
-    setRows((prev) => prev.map((r) => r.id === id ? { ...r, selected: !r.selected } : r));
+    setRows((prev) => prev.map((r) => r.id === id && r.errors.length === 0 ? { ...r, selected: !r.selected } : r));
   };
 
   const toggleAll = () => {
-    const nonDuplicates = rows.filter((r) => !r.isDuplicate);
-    const allSelected = nonDuplicates.every((r) => r.selected);
-    setRows((prev) => prev.map((r) => r.isDuplicate ? r : { ...r, selected: !allSelected }));
+    const selectable = rows.filter((r) => !r.isDuplicate && r.errors.length === 0);
+    const allSelected = selectable.every((r) => r.selected);
+    setRows((prev) => prev.map((r) => r.isDuplicate || r.errors.length > 0 ? r : { ...r, selected: !allSelected }));
   };
 
-  const updateRowCategory = (id: string, categoryId: string) => {
-    setRows((prev) => prev.map((r) => r.id === id ? { ...r, categoryId } : r));
-  };
+  const updateRowCategory = (id: string, categoryId: string) => editRow(id, { categoryId });
 
-  const updateRowType = (id: string, type: TransactionType) => {
-    setRows((prev) => prev.map((r) => r.id === id ? { ...r, type } : r));
-  };
+  const updateRowType = (id: string, type: TransactionType) => editRow(id, { type });
 
   const handleImport = () => {
-    const selected = rows.filter((r) => r.selected);
-    if (selected.length === 0) {
-      toast("No rows selected", "error");
+    const txData = csvRowsToTransactions(rows);
+    if (txData.length === 0) {
+      toast("No valid rows selected", "error");
       return;
     }
-
-    const txData = csvRowsToTransactions(rows);
+    if (txData.length > LIMITS.importRows) {
+      toast(`At most ${LIMITS.importRows} transactions can be imported at once. Deselect some rows.`, "error");
+      return;
+    }
     // importTransactions expects full Transaction objects with id
     const txWithIds = txData.map((t) => ({
       ...t,
       id: crypto.randomUUID(),
     }));
     importTransactions(txWithIds);
-    toast(`${selected.length} transaction${selected.length !== 1 ? "s" : ""} imported`);
+    toast(`${txData.length} transaction${txData.length !== 1 ? "s" : ""} imported`);
     setStep("done");
   };
 
@@ -103,8 +107,9 @@ export default function ImportPage() {
     setFileName("");
   };
 
-  const selectedCount = rows.filter((r) => r.selected).length;
+  const selectedCount = rows.filter((r) => r.selected && r.errors.length === 0).length;
   const duplicateCount = rows.filter((r) => r.isDuplicate).length;
+  const invalidCount = rows.filter((r) => r.errors.length > 0).length;
 
   return (
     <div className="space-y-6">
@@ -153,6 +158,12 @@ export default function ImportPage() {
                   <p className="text-sm text-[var(--muted-foreground)]">Selected</p>
                   <p className="text-sm font-medium text-[var(--success)]">{selectedCount}</p>
                 </div>
+                {invalidCount > 0 && (
+                  <div>
+                    <p className="text-sm text-[var(--muted-foreground)]">Errors</p>
+                    <p className="text-sm font-medium text-[var(--destructive)]">{invalidCount}</p>
+                  </div>
+                )}
                 {duplicateCount > 0 && (
                   <div>
                     <p className="text-sm text-[var(--muted-foreground)]">Duplicates</p>
@@ -169,6 +180,14 @@ export default function ImportPage() {
             </div>
           </Card>
 
+          {invalidCount > 0 && (
+            <p role="alert" className="text-sm text-[var(--destructive)]">
+              {invalidCount} row{invalidCount !== 1 ? "s have" : " has"} errors and will not be imported.
+              Fix the highlighted fields below, or leave them out and import the {selectedCount} valid
+              row{selectedCount !== 1 ? "s" : ""}.
+            </p>
+          )}
+
           {/* Preview table */}
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
@@ -178,7 +197,7 @@ export default function ImportPage() {
                     <th className="px-3 py-2 text-left">
                       <input
                         type="checkbox"
-                        checked={rows.filter((r) => !r.isDuplicate).every((r) => r.selected)}
+                        checked={rows.filter((r) => !r.isDuplicate && r.errors.length === 0).every((r) => r.selected)}
                         onChange={toggleAll}
                         className="rounded"
                       />
@@ -194,11 +213,13 @@ export default function ImportPage() {
                 <tbody>
                   {rows.map((row) => {
                     const cat = catMap[row.categoryId];
+                    const invalid = row.errors.length > 0;
+                    const inputCls = "w-full rounded border border-[var(--destructive)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]";
                     return (
+                      <Fragment key={row.id}>
                       <tr
-                        key={row.id}
                         className={`border-b border-[var(--border)] transition-colors ${
-                          row.isDuplicate ? "opacity-50" : row.selected ? "bg-[var(--card)]" : "opacity-60"
+                          invalid ? "bg-[var(--destructive)]/5" : row.isDuplicate ? "opacity-50" : row.selected ? "bg-[var(--card)]" : "opacity-60"
                         }`}
                       >
                         <td className="px-3 py-2">
@@ -206,20 +227,48 @@ export default function ImportPage() {
                             type="checkbox"
                             checked={row.selected}
                             onChange={() => toggleRow(row.id)}
-                            disabled={row.isDuplicate}
+                            disabled={row.isDuplicate || invalid}
                             className="rounded"
                           />
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap text-[var(--card-foreground)]">
-                          {formatDate(row.date)}
+                          {invalid ? (
+                            <input
+                              type="text"
+                              aria-label="Date (YYYY-MM-DD)"
+                              placeholder="YYYY-MM-DD"
+                              value={row.date}
+                              onChange={(e) => editRow(row.id, { date: e.target.value })}
+                              className={inputCls}
+                            />
+                          ) : formatDate(row.date)}
                         </td>
                         <td className="px-3 py-2 text-[var(--card-foreground)] max-w-[200px] truncate" title={row.description}>
-                          {row.description}
+                          {invalid ? (
+                            <input
+                              type="text"
+                              aria-label="Description"
+                              value={row.description}
+                              onChange={(e) => editRow(row.id, { description: e.target.value })}
+                              className={inputCls}
+                            />
+                          ) : row.description}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums font-semibold whitespace-nowrap"
                           style={{ color: row.type === "transfer" ? "var(--primary)" : row.type === "income" ? "var(--success)" : "var(--destructive)" }}
                         >
-                          {row.type === "transfer" ? "↔ " : row.type === "income" ? "+" : "-"}{formatCurrency(row.amount, currency)}
+                          {invalid ? (
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              aria-label="Amount"
+                              value={row.rawAmount}
+                              onChange={(e) => editRow(row.id, { rawAmount: e.target.value })}
+                              className={`${inputCls} text-right`}
+                            />
+                          ) : (
+                            <>{row.type === "transfer" ? "↔ " : row.type === "income" ? "+" : "-"}{formatCurrency(row.amount, currency)}</>
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           {!row.isDuplicate ? (
@@ -254,7 +303,9 @@ export default function ImportPage() {
                           )}
                         </td>
                         <td className="px-3 py-2">
-                          {row.isDuplicate ? (
+                          {invalid ? (
+                            <Badge color="#ef4444">Error</Badge>
+                          ) : row.isDuplicate ? (
                             <Badge color="#f59e0b">Duplicate</Badge>
                           ) : row.selected ? (
                             <Badge color="#22c55e">Ready</Badge>
@@ -263,6 +314,17 @@ export default function ImportPage() {
                           )}
                         </td>
                       </tr>
+                      {invalid && (
+                        <tr className="border-b border-[var(--border)] bg-[var(--destructive)]/5">
+                          <td />
+                          <td colSpan={6} className="px-3 pb-2 text-xs text-[var(--destructive)]">
+                            <ul className="list-disc pl-4">
+                              {row.errors.map((msg) => <li key={msg}>{msg}</li>)}
+                            </ul>
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

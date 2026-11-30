@@ -19,6 +19,7 @@ import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
 import { upsertById } from "@/lib/upsert";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
+import { liabilityToClient } from "@/lib/liability-type";
 import {
   ABSENT,
   mutate,
@@ -475,7 +476,8 @@ export const useStore = create<Store>()(
           recurringTransactions: data.recurringTransactions,
           savingsGoals: data.savingsGoals,
           assets: data.assets,
-          liabilities: data.liabilities,
+          // Defensive: the server already maps `other_liability` to "other".
+          liabilities: data.liabilities.map(liabilityToClient),
           netWorthSnapshots: data.netWorthSnapshots,
           merchantMap: data.merchantMap,
           settings: data.settings ?? DEFAULT_SETTINGS,

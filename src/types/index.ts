@@ -56,7 +56,9 @@ export interface SavingsGoal {
   color: string;
   icon: string;
   deadline: string; // ISO date string
-  category?: string; // linked savings category id
+  // Linked savings category id. null = explicitly unlinked (what the server returns and what an
+  // unlink PATCH sends: JSON drops undefined, so undefined would never persist).
+  category?: string | null;
 }
 
 export type AssetType = "bank" | "investment" | "property" | "cash" | "other";

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
 import { seedDefaultCategories } from "@/lib/seed-categories";
 import { DEFAULT_CATEGORIES } from "@/lib/constants";
+import { liabilityToClient } from "@/lib/liability-type";
 
 // GET /api/data — fetch all data for the logged-in user
 export async function GET() {
@@ -74,7 +75,8 @@ export async function GET() {
       recurringTransactions,
       savingsGoals,
       assets,
-      liabilities,
+      // Prisma returns `other_liability`; the client contract is "other".
+      liabilities: liabilities.map(liabilityToClient),
       netWorthSnapshots,
       merchantMap,
       settings: settings ?? { theme: "system", currency: "৳" },
