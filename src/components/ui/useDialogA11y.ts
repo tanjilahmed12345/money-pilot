@@ -6,15 +6,29 @@ import { createDialogStack, createScrollLock, FOCUSABLE_SELECTOR, nextTrapIndex 
 let scrollLock: ReturnType<typeof createScrollLock> | null = null;
 const dialogStack = createDialogStack();
 
+function isVisible(el: HTMLElement): boolean {
+  // checkVisibility covers visibility:hidden and display:none ancestors where supported.
+  if (typeof el.checkVisibility === "function") return el.checkVisibility({ visibilityProperty: true });
+  return el.getClientRects().length > 0;
+}
+
 function getFocusable(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.getClientRects().length > 0
+    (el) => !el.closest("[inert]") && isVisible(el)
   );
 }
 
+/** Where focus goes when the element that opened the dialog is gone: the page's main region, else its h1. */
+function fallbackFocusTarget(): HTMLElement | null {
+  const target = document.querySelector<HTMLElement>("main") ?? document.querySelector<HTMLElement>("h1");
+  if (target && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  return target;
+}
+
 /**
- * Shared dialog behaviour for Modal and Drawer: focus moves into the dialog on open, Tab is trapped,
- * Escape closes the top-most dialog, body scroll is locked, and focus returns to the trigger on close.
+ * Shared dialog behaviour for Modal, Drawer and the mobile nav: focus moves into the dialog on open,
+ * Tab is trapped, Escape closes the top-most dialog, body scroll is locked, and focus returns to the
+ * trigger on close (or to main / the h1 if the trigger no longer exists).
  */
 export function useDialogA11y(open: boolean, onClose: () => void, dialogRef: RefObject<HTMLElement | null>) {
   // Callers pass inline closures; keep the latest one without re-running the open/close effect.
@@ -35,9 +49,16 @@ export function useDialogA11y(open: boolean, onClose: () => void, dialogRef: Ref
     scrollLock.lock();
 
     // Prefer the first field in the body over the header's close button.
-    const focusable = getFocusable(dialog);
-    const closeBtn = dialog.querySelector<HTMLElement>("[data-dialog-close]");
-    (focusable.find((el) => el !== closeBtn) ?? focusable[0] ?? dialog).focus({ preventScroll: true });
+    const focusInitial = () => {
+      const focusable = getFocusable(dialog);
+      const closeBtn = dialog.querySelector<HTMLElement>("[data-dialog-close]");
+      (focusable.find((el) => el !== closeBtn) ?? focusable[0] ?? dialog).focus({ preventScroll: true });
+    };
+    focusInitial();
+    // If the dialog was not focusable yet (e.g. mid-transition), try once more next frame.
+    const raf = requestAnimationFrame(() => {
+      if (!dialog.contains(document.activeElement)) focusInitial();
+    });
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (!dialogStack.isTop(id)) return;
@@ -64,11 +85,13 @@ export function useDialogA11y(open: boolean, onClose: () => void, dialogRef: Ref
     document.addEventListener("keydown", onKeyDown);
 
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener("keydown", onKeyDown);
       dialogStack.remove(id);
       scrollLock?.unlock();
-      // Return focus to whatever opened the dialog, if it is still on the page.
-      if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+      // Return focus to whatever opened the dialog; fall back if it is gone or was just <body>.
+      const usable = trigger && trigger !== document.body && trigger.isConnected && isVisible(trigger);
+      (usable ? trigger : fallbackFocusTarget())?.focus({ preventScroll: true });
     };
   }, [open, dialogRef]);
 }

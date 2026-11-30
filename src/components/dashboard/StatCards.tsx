@@ -79,7 +79,7 @@ export function StatCards() {
         value: formatCurrency(monthIncome, currency, { compact: true }),
         icon: "📈",
         change: getPercentChange(monthIncome, lastIncome),
-        accent: "#22c55e",
+        accent: "var(--success)",
       },
       {
         title: "Monthly Expenses",
@@ -87,7 +87,7 @@ export function StatCards() {
         icon: "📉",
         change: getPercentChange(monthExpense, lastExpense),
         invertDirection: true,
-        accent: "#ef4444",
+        accent: "var(--destructive)",
       },
       {
         title: "Savings Rate",

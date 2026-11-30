@@ -224,7 +224,7 @@ export default function NetWorthPage() {
                   <span className="text-xl shrink-0">{a.icon}</span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-[var(--card-foreground)] truncate">{a.name}</p>
-                    <Badge color="#22c55e">{ASSET_OPTIONS.find((o) => o.value === a.type)?.label || a.type}</Badge>
+                    <Badge color="var(--success)">{ASSET_OPTIONS.find((o) => o.value === a.type)?.label || a.type}</Badge>
                   </div>
                   <span className="text-sm font-bold text-[var(--success-text)] tabular-nums whitespace-nowrap shrink-0">
                     {formatCurrency(a.amount, currency, { compact: true })}
@@ -266,7 +266,7 @@ export default function NetWorthPage() {
                   <span className="text-xl shrink-0">{l.icon}</span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-[var(--card-foreground)] truncate">{l.name}</p>
-                    <Badge color="#ef4444">{LIABILITY_OPTIONS.find((o) => o.value === l.type)?.label || l.type}</Badge>
+                    <Badge color="var(--destructive)">{LIABILITY_OPTIONS.find((o) => o.value === l.type)?.label || l.type}</Badge>
                   </div>
                   <span className="text-sm font-bold text-[var(--danger-text)] tabular-nums whitespace-nowrap shrink-0">
                     {formatCurrency(l.amount, currency, { compact: true })}

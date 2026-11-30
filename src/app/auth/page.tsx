@@ -39,7 +39,8 @@ export default function AuthPage() {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
     const next: AuthTab = e.key === "ArrowLeft" || e.key === "Home" ? "login" : "register";
-    switchTab(next);
+    // switchTab clears the form, so only switch when the target is a different tab; always move focus.
+    if (next !== tab) switchTab(next);
     document.getElementById(`auth-tab-${next}`)?.focus();
   }
 

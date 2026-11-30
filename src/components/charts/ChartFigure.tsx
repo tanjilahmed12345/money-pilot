@@ -31,12 +31,18 @@ export function ChartFigure({ summary, table, children, className }: ChartFigure
             aria-controls={tableId}
             className="min-h-10 rounded-lg px-3 text-xs font-medium text-[var(--primary)] hover:bg-[var(--accent)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
           >
-            {showTable ? "View as chart" : "View as table"}
+            Show data table
           </button>
         </div>
       )}
       {table && showTable ? (
-        <div id={tableId} className="max-h-[420px] overflow-auto rounded-lg border border-[var(--border)]">
+        <div
+          id={tableId}
+          role="region"
+          aria-label={table.caption}
+          tabIndex={0}
+          className="max-h-[420px] overflow-auto rounded-lg border border-[var(--border)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+        >
           <table className="w-full text-sm">
             <caption className="px-3 py-2 text-left text-xs text-[var(--muted-foreground)]">{table.caption}</caption>
             <thead className="sticky top-0 bg-[var(--muted)]">

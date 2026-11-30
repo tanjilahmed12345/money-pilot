@@ -307,11 +307,11 @@ export default function ImportPage() {
                         </td>
                         <td className="px-3 py-2">
                           {invalid ? (
-                            <Badge color="#ef4444">Error</Badge>
+                            <Badge color="var(--destructive)">Error</Badge>
                           ) : row.isDuplicate ? (
                             <Badge color="#f59e0b">Duplicate</Badge>
                           ) : row.selected ? (
-                            <Badge color="#22c55e">Ready</Badge>
+                            <Badge color="var(--success)">Ready</Badge>
                           ) : (
                             <Badge color="#6b7280">Skipped</Badge>
                           )}

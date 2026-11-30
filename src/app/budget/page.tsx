@@ -242,7 +242,7 @@ export default function BudgetPage() {
                         {isOverall ? "Overall Budget" : cat?.name || b.category}
                       </h3>
                       <Badge
-                        color={statusColor === "var(--destructive)" ? "#ef4444" : statusColor === "var(--warning)" ? "#f59e0b" : "#22c55e"}
+                        color={statusColor}
                       >
                         {getStatusLabel(rawPct)}
                       </Badge>

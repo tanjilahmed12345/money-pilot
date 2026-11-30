@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/utils";
 import { Logo } from "@/components/ui/Logo";
@@ -131,6 +131,18 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const mobileMenuRef = useRef<HTMLElement>(null);
   // The slide-over menu behaves as a modal dialog: focus trap, Escape, scroll lock, focus return.
   useDialogA11y(mobileOpen, onMobileClose, mobileMenuRef);
+
+  // The slide-over is lg:hidden. If the viewport grows past lg while it is open, close it so the
+  // scroll lock and focus trap cannot outlive the visible menu.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) onMobileClose();
+    };
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, [mobileOpen, onMobileClose]);
 
   const sidebarContent = (
     <>

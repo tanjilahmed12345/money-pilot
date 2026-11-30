@@ -107,8 +107,8 @@ export function CashFlowTrend() {
             ]}
             labelFormatter={(label) => label}
           />
-          <Bar dataKey="income" fill="#22c55e" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="expense" fill="#ef4444" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="income" fill="var(--success)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="expense" fill="var(--destructive)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
       </ChartFigure>
@@ -116,11 +116,11 @@ export function CashFlowTrend() {
       {/* Mini legend */}
       <div className="flex items-center justify-center gap-5 mt-3">
         <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#22c55e]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--success)]" />
           <span className="text-xs text-[var(--muted-foreground)]">Income</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#ef4444]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--destructive)]" />
           <span className="text-xs text-[var(--muted-foreground)]">Expenses</span>
         </div>
       </div>

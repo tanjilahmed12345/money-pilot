@@ -44,8 +44,13 @@ export function Drawer({ open, onClose, title, children, className }: DrawerProp
         inert={!open}
         tabIndex={-1}
         className={cn(
-          "fixed top-0 right-0 z-50 h-full w-full max-w-lg bg-[var(--card)] shadow-2xl outline-none transition-[transform,visibility] duration-300 ease-in-out motion-reduce:transition-none",
-          open ? "translate-x-0 visible" : "translate-x-full invisible",
+          "fixed top-0 right-0 z-50 h-full w-full max-w-lg bg-[var(--card)] shadow-2xl outline-none motion-reduce:[transition:none]",
+          // Tailwind 4 translates via the `translate` property, so that is what is transitioned.
+          // Opening: visible at once (a hidden element cannot take focus). Closing: stay visible
+          // until the slide-out finishes (visibility delayed by 300ms), then become hidden.
+          open
+            ? "translate-x-0 visible [transition:translate_300ms_ease-in-out,visibility_0s]"
+            : "translate-x-full invisible [transition:translate_300ms_ease-in-out,visibility_0s_linear_300ms]",
           className
         )}
       >

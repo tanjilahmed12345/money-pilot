@@ -108,6 +108,9 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const mobileSearchBtnRef = useRef<HTMLButtonElement>(null);
+  // Escape/Cancel hand focus back to the search button once the overlay (and its inert siblings) are gone.
+  const restoreSearchFocus = useRef(false);
+  const mobileSearchOpenRef = useRef(false);
 
   const results = searchIndex(query);
   const pageMeta = PAGE_META[pathname];
@@ -124,14 +127,32 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
 
   // The overlay input only becomes visible after this render, so focus it from an effect.
   useEffect(() => {
-    if (mobileSearchOpen) inputRef.current?.focus();
+    mobileSearchOpenRef.current = mobileSearchOpen;
+    if (mobileSearchOpen) {
+      inputRef.current?.focus();
+    } else if (restoreSearchFocus.current) {
+      restoreSearchFocus.current = false;
+      mobileSearchBtnRef.current?.focus();
+    }
   }, [mobileSearchOpen]);
 
+  // Close and give focus back to the trigger (Escape, Cancel).
   const closeMobileSearch = useCallback(() => {
+    restoreSearchFocus.current = true;
     setMobileSearchOpen(false);
     setOpen(false);
     setActiveIndex(-1);
-    mobileSearchBtnRef.current?.focus();
+  }, []);
+
+  // Growing past the sm breakpoint turns the overlay into the inline field, so drop the overlay state
+  // (otherwise the other header controls would stay inert).
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 640px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileSearchOpen(false);
+    };
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
   }, []);
 
   // Ctrl+K shortcut
@@ -140,12 +161,12 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
         // Below sm the input is hidden until the overlay is open.
-        setMobileSearchOpen(true);
+        if (window.matchMedia("(max-width: 639px)").matches) setMobileSearchOpen(true);
         inputRef.current?.focus();
         setOpen(true);
       }
       if (e.key === "Escape") {
-        setMobileSearchOpen(false);
+        if (mobileSearchOpenRef.current) closeMobileSearch();
         setOpen(false);
         setUserMenuOpen(false);
         inputRef.current?.blur();
@@ -153,12 +174,15 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, []);
+  }, [closeMobileSearch]);
 
   // Close dropdowns on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setOpen(false);
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setMobileSearchOpen(false);
+      }
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
     };
     document.addEventListener("mousedown", handler);
@@ -214,7 +238,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
     <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[var(--background)]/80 backdrop-blur-lg">
       <div className="mx-auto flex items-center h-16 max-w-7xl px-4 sm:px-6 lg:px-8">
       {/* Left: Mobile menu + Page title */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0" inert={mobileSearchOpen}>
         <button
           onClick={onMobileMenuToggle}
           className="lg:hidden shrink-0 flex h-10 w-10 items-center justify-center -ml-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
@@ -235,6 +259,9 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       {/* Center: Search */}
       <div
         ref={dropdownRef}
+        onBlur={(e) => {
+          if (mobileSearchOpen && !e.currentTarget.contains(e.relatedTarget as Node | null)) setMobileSearchOpen(false);
+        }}
         className={
           mobileSearchOpen
             ? "fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-2 border-b border-[var(--border)] bg-[var(--background)] px-4 sm:relative sm:inset-auto sm:z-auto sm:mx-4 sm:block sm:h-auto sm:max-w-md sm:flex-1 sm:border-0 sm:bg-transparent sm:px-0"
@@ -287,7 +314,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
             <div className="px-3 py-2 border-b border-[var(--border)]">
               <p className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">Results</p>
             </div>
-            <div id="header-search-results" role="listbox" aria-label="Search results">
+            <div id="header-search-results" role="listbox" aria-label="Search results" onMouseDown={(e) => e.preventDefault()}>
             {(() => {
               let flatIndex = -1;
               return results.map((result) => (
@@ -338,7 +365,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
       </div>
 
       {/* Right: Actions */}
-      <div className="flex items-center gap-1 ml-auto shrink-0">
+      <div className="flex items-center gap-1 ml-auto shrink-0" inert={mobileSearchOpen}>
         {/* Mobile search trigger */}
         <button
           ref={mobileSearchBtnRef}
