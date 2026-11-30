@@ -21,7 +21,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T14 DONE AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
 - T15 DONE CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
 
-- T16 IN_PROGRESS AI hardening follow-ups (T14 review): optional fail-closed limiter for Groq routes; refund quota when Groq fails; client cooldown on 401/5xx; drain Groq error body; strip \p{Cf} + NFKC in cleanForPrompt; fuller privacy copy (amounts, counts, totals); tests for abort-during-body-read and timer cleanup.
+- T16 DONE AI hardening follow-ups (T14 review): optional fail-closed limiter for Groq routes; refund quota when Groq fails; client cooldown on 401/5xx; drain Groq error body; strip \p{Cf} + NFKC in cleanForPrompt; fuller privacy copy (amounts, counts, totals); tests for abort-during-body-read and timer cleanup.
 
 ## Phase 2 — Correctness & reliability
 - T20 DONE Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
