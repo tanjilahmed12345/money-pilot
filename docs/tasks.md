@@ -25,14 +25,14 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 2 — Correctness & reliability
 - T20 IN_PROGRESS Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
-- T21 IN_PROGRESS Recurring auto-apply as an idempotent server endpoint: catch up on overdue periods, keep month-end dates stable, make it atomic.
+- T21 DONE Recurring auto-apply as an idempotent server endpoint: catch up on overdue periods, keep month-end dates stable, make it atomic.
 - T22 PLANNED Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
 - T23 PLANNED Schema: user relations with onDelete Cascade; category FKs with SetNull; `@@index([userId, date])`. Decision 2026-11-30: money stays Float (Decimal would change every API payload to strings for an invisible rounding gain; amounts are displayed at 2 dp). Revisit only if a real rounding bug appears.
 - T24 DONE Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
 
 - T25 PLANNED Client data quirks found in T10: liability type read back as `other_liability` (client expects "other"); goals unlink sends `category: undefined` so it never persists; a bad CSV row 400s the whole import with no user feedback (show per-row errors); importer should strip the export guard apostrophe before = + - @.
 
-- T26 PLANNED Follow-ups from T24: move useEnsureNetWorthSnapshot's useStore.setState into a store action (after T20); re-run ensure on month change/visibilitychange.
+- T26 PLANNED Follow-ups from T24: move useEnsureNetWorthSnapshot's useStore.setState into a store action (after T20); re-run ensure and recurring apply on month change/visibilitychange; recurring merge should update only nextDueDate on existing rows (T21 review); hook/store tests for useApplyRecurring and applyRecurringResult; detect squatted deterministic ids in recurring apply.
 
 ## Phase 3 — UX
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
