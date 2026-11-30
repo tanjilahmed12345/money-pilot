@@ -15,7 +15,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 1 — Security & data integrity (Critical/High)
 - T10 DONE Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` accepted on create (UUID only, needed for optimistic updates); server-issued ids belong to T20.
-- T11 IN_PROGRESS Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
+- T11 DONE Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
 - T12 DONE Auth hardening: rate limits on login and register (AI-route limits moved to T14; forgot-password is now 410). JWT_SECRET under 32 chars warns rather than throws, so a short live secret cannot take the site down; owner to rotate. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
 - T13 DONE Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
 - T14 DONE AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
