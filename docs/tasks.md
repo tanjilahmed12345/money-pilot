@@ -32,7 +32,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T25 DONE Client data quirks found in T10: liability type read back as `other_liability` (client expects "other"); goals unlink sends `category: undefined` so it never persists; a bad CSV row 400s the whole import with no user feedback (show per-row errors); importer should strip the export guard apostrophe before = + - @.
 
-- T26 PLANNED Follow-ups (T24/T21/T20): [store action for snapshot merge done in T20]; re-run ensure and recurring apply on month change/visibilitychange; recurring merge should update only nextDueDate on existing rows (T21 review); hook/store tests for useApplyRecurring and applyRecurringResult; detect squatted deterministic ids in recurring apply.
+- T26 IN_PROGRESS Follow-ups (T24/T21/T20): [store action for snapshot merge done in T20]; re-run ensure and recurring apply on month change/visibilitychange; recurring merge should update only nextDueDate on existing rows (T21 review); hook/store tests for useApplyRecurring and applyRecurringResult; detect squatted deterministic ids in recurring apply.
 
 ## Phase 3 — UX
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
