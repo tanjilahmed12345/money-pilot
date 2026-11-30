@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "@/store";
 import { api } from "@/lib/api";
-import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { currentMonthKey } from "@/utils/dates";
 
 /**
@@ -13,8 +12,8 @@ import { currentMonthKey } from "@/utils/dates";
  * (see POST /api/net-worth-snapshots/ensure), so repeated loads, several tabs
  * or a race never create a duplicate.
  *
- * Touches the store only to add the returned snapshot when that month is
- * missing locally. Failures are logged and retried on the next app load.
+ * Touches the store only through `mergeServerSnapshot`, which adds the returned
+ * snapshot when that month is missing locally. Failures are logged and retried on the next app load.
  */
 export function useEnsureNetWorthSnapshot(ready: boolean) {
   const attemptedMonth = useRef<string | null>(null);
@@ -33,9 +32,7 @@ export function useEnsureNetWorthSnapshot(ready: boolean) {
       .ensure(month)
       .then(({ snapshot }) => {
         if (!snapshot) return;
-        useStore.setState((s) => ({
-          netWorthSnapshots: mergeSnapshot(s.netWorthSnapshots, snapshot),
-        }));
+        useStore.getState().mergeServerSnapshot(snapshot);
       })
       .catch((err) => {
         attemptedMonth.current = null;

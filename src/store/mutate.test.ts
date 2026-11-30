@@ -384,14 +384,44 @@ describe("error statuses", () => {
     expect(toasts[0].action).toBeUndefined();
   });
 
-  it("404 on delete: rolls back with the same message", async () => {
-    useStore.setState({ transactions: [tx("a")] });
+  it("404 on delete counts as success (already deleted): no rollback, no toast", async () => {
+    useStore.setState({ transactions: [tx("a"), tx("b")] });
     api.transactions.delete.mockRejectedValueOnce(new ApiError(404));
     store().deleteTransaction("a");
     await flushMutations();
+    expect(store().transactions.map((t) => t.id)).toEqual(["b"]);
+    expect(toasts).toEqual([]);
+  });
+
+  it("other delete failures still roll back (409/500), only 404 is success", async () => {
+    useStore.setState({ transactions: [tx("a")] });
+    api.transactions.delete.mockRejectedValueOnce(new ApiError(500));
+    store().deleteTransaction("a");
+    await flushMutations();
     expect(store().transactions.map((t) => t.id)).toEqual(["a"]);
-    expect(toasts[0].message).toContain("It no longer exists");
-    expect(toasts[0].action).toBeUndefined();
+    expect(toasts).toHaveLength(1);
+  });
+
+  it("404 on a delete does not stop the queue behind it", async () => {
+    useStore.setState({ transactions: [tx("a")] });
+    api.transactions.delete.mockRejectedValueOnce(new ApiError(404));
+    store().deleteTransaction("a");
+    store().deleteTransaction("a");
+    await flushMutations();
+    expect(api.transactions.delete).toHaveBeenCalledTimes(2);
+    expect(toasts).toEqual([]);
+  });
+
+  it("404 on a delete of each other kind of row is also success", async () => {
+    useStore.setState({ savingsGoals: [goal("g")], budgets: [{ id: "b", category: "cat-food", amount: 1, month: "2026-03" }] });
+    api.savingsGoals.delete.mockRejectedValueOnce(new ApiError(404));
+    api.budgets.delete.mockRejectedValueOnce(new ApiError(404));
+    store().deleteSavingsGoal("g");
+    store().deleteBudget("b");
+    await flushMutations();
+    expect(store().savingsGoals).toEqual([]);
+    expect(store().budgets).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 
   it.each([
@@ -696,6 +726,33 @@ describe("savings use deltas", () => {
     second.resolve({ ...goal("g", 175) });
     await flushMutations();
     expect(store().savingsGoals[0].savedAmount).toBe(175);
+  });
+});
+
+// ─── Net-worth snapshot merge (T26) ────────────────────────
+
+describe("mergeServerSnapshot", () => {
+  const snap = (month: string, assets = 1) => ({ month, assets, liabilities: 0, netWorth: assets });
+
+  it("adds a missing month in order and never calls the API", () => {
+    useStore.setState({ netWorthSnapshots: [snap("2026-01"), snap("2026-03")] });
+    store().mergeServerSnapshot(snap("2026-02"));
+    expect(store().netWorthSnapshots.map((s) => s.month)).toEqual(["2026-01", "2026-02", "2026-03"]);
+    expect(api.netWorthSnapshots.take).not.toHaveBeenCalled();
+  });
+
+  it("never overwrites a local month, and keeps the same array when nothing changes", () => {
+    const list = [snap("2026-03", 50)];
+    useStore.setState({ netWorthSnapshots: list });
+    store().mergeServerSnapshot(snap("2026-03", 999));
+    expect(store().netWorthSnapshots).toBe(list);
+    expect(store().netWorthSnapshots[0].assets).toBe(50);
+  });
+
+  it("keeps only the four snapshot fields", () => {
+    useStore.setState({ netWorthSnapshots: [] });
+    store().mergeServerSnapshot({ ...snap("2026-03"), userId: "u", id: "x" } as never);
+    expect(Object.keys(store().netWorthSnapshots[0]).sort()).toEqual(["assets", "liabilities", "month", "netWorth"]);
   });
 });
 

@@ -33,6 +33,8 @@
  *
  * Only transient failures (network, 429, 5xx) offer Retry. 400 / 404 / 409 / 401 are rolled
  * back with an explanatory message because repeating the same request cannot succeed.
+ * Exception: a delete answered with 404 means the row is already gone, which is the state the
+ * user asked for, so it counts as success (no rollback, no toast).
  */
 import { errorStatus } from "@/lib/api-error";
 import { emitToast } from "@/lib/toast-bus";
@@ -63,6 +65,8 @@ export interface MutationSpec {
   cells?: Cell[];
   /** Row cells this mutation touches (feeds `isLatestOnRow`). */
   rows?: string[];
+  /** Treat a 404 as success (deletes: the row is already gone). */
+  notFoundIsSuccess?: boolean;
   /** Chain key of a row this mutation creates; its failure cancels later calls on that key. */
   creates?: string;
   /** Optimistic change; synchronous. */
@@ -180,6 +184,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
         failure = err;
         // A retried create that hits 409 means the first attempt landed; the row exists.
         if (attempt > 0 && spec.creates && errorStatus(err) === 409) failed = false;
+        if (spec.notFoundIsSuccess && errorStatus(err) === 404) failed = false;
       }
     }
 

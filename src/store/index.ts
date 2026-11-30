@@ -18,6 +18,7 @@ import {
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
 import { upsertById } from "@/lib/upsert";
+import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { ABSENT, mutate, type Cell, type RollbackContext } from "@/store/mutate";
 
 // Every write goes through `mutate` (src/store/mutate.ts): optimistic apply, a serialised remote
@@ -79,6 +80,8 @@ interface NetWorthSlice {
   updateLiability: (id: string, l: Partial<Liability>) => void;
   deleteLiability: (id: string) => void;
   takeSnapshot: (month: string) => void;
+  /** Adds a server-created snapshot for a month that is missing locally; never overwrites. */
+  mergeServerSnapshot: (snapshot: NetWorthSnapshot) => void;
 }
 
 interface MerchantMapSlice {
@@ -257,6 +260,8 @@ export const useStore = create<Store>()(
           action,
           keys: [rk],
           rows: [rk],
+          // 404 = already deleted elsewhere: the end state the user asked for.
+          notFoundIsSuccess: true,
           apply: () => {
             if (row) tombstones.set(rk, { row });
             putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
@@ -644,6 +649,14 @@ export const useStore = create<Store>()(
           },
           remote: () => api.netWorthSnapshots.take(snapshot),
         };
+      });
+    },
+
+    mergeServerSnapshot: (snapshot) => {
+      // Server-side data being adopted, not a user write: nothing to sync or roll back.
+      set((s) => {
+        const next = mergeSnapshot(s.netWorthSnapshots, snapshot);
+        return next === s.netWorthSnapshots ? s : { netWorthSnapshots: next };
       });
     },
 

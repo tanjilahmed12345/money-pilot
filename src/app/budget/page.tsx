@@ -35,6 +35,7 @@ export default function BudgetPage() {
     currency: s.settings.currency,
   }));
   const setBudget = useStore((s) => s.setBudget);
+  const copyBudgets = useStore((s) => s.copyBudgets);
   const deleteBudget = useStore((s) => s.deleteBudget);
   const { toast } = useToast();
   const [modalOpen, setModalOpen] = useState(false);
@@ -92,14 +93,8 @@ export default function BudgetPage() {
       toast(`No budgets found for ${getMonthName(prevMonth)}`, "error");
       return;
     }
-    let copied = 0;
-    for (const b of prevMonthBudgets) {
-      const exists = monthBudgets.find((mb) => mb.category === b.category);
-      if (!exists) {
-        setBudget(b.category, b.amount, selectedMonth);
-        copied++;
-      }
-    }
+    // One store write (one failure toast, one Retry) instead of a setBudget per category.
+    const copied = copyBudgets(prevMonth, selectedMonth);
     if (copied > 0) {
       toast(`${copied} budget${copied !== 1 ? "s" : ""} copied from ${getMonthName(prevMonth)}`);
     } else {
