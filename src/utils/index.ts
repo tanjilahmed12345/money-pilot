@@ -169,11 +169,32 @@ export function getStats(transactions: Transaction[]) {
   };
 }
 
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
+/**
+ * Encode one text cell for CSV: neutralise spreadsheet formula injection by
+ * prefixing a single quote when the value starts with = + - @ tab or CR, then
+ * wrap in quotes and double any internal quotes.
+ */
+export function csvTextCell(value: unknown): string {
+  let text = value === null || value === undefined ? "" : String(value);
+  if (CSV_FORMULA_PREFIX.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
 export function transactionsToCSV(transactions: Transaction[]): string {
   const header = "ID,Title,Amount,Type,Category,Date,Notes";
-  const rows = transactions.map(
-    (t) =>
-      `"${t.id}","${t.title}",${t.amount},"${t.type}","${t.category}","${t.date}","${t.notes.replace(/"/g, '""')}"`
+  const rows = transactions.map((t) =>
+    [
+      csvTextCell(t.id),
+      csvTextCell(t.title),
+      // Amounts stay numeric and unprefixed (a negative number is not a formula).
+      Number.isFinite(t.amount) ? String(t.amount) : "0",
+      csvTextCell(t.type),
+      csvTextCell(t.category),
+      csvTextCell(t.date),
+      csvTextCell(t.notes),
+    ].join(",")
   );
   return [header, ...rows].join("\n");
 }

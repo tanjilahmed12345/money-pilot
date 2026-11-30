@@ -16,7 +16,8 @@ vi.mock("papaparse", async () => {
 });
 
 import { parseCsv, csvRowsToTransactions, parseDate } from "./csv-import";
-import type { Category } from "@/types";
+import { transactionsToCSV } from "@/utils";
+import type { Category, Transaction } from "@/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -100,5 +101,31 @@ describe("parseDate local-time fallback", () => {
     vi.setSystemTime(new Date("2025-03-09T19:30:00Z")); // 10 Mar 01:30 in Dhaka
     expect(parseDate("not a date")).toBe("2025-03-10");
     expect(parseDate("")).toBe("2025-03-10");
+  });
+});
+
+describe("round trip: transactionsToCSV -> parseCsv", () => {
+  const exported: Transaction[] = [
+    { id: "a1", title: "Lunch, with team", amount: 12.5, type: "expense", category: "food", date: "2025-03-10", notes: "" },
+    { id: "a2", title: 'The "best" cafe', amount: 7, type: "expense", category: "food", date: "2025-03-11", notes: "line1\nline2" },
+    { id: "a3", title: "=HYPERLINK(\"http://evil.example\",\"x\")", amount: 3, type: "expense", category: "food", date: "2025-03-12", notes: "" },
+    { id: "a4", title: "+1 deal", amount: 4, type: "expense", category: "food", date: "2025-03-13", notes: "" },
+    { id: "a5", title: "-2 refund", amount: -9.25, type: "expense", category: "food", date: "2025-03-14", notes: "" },
+    { id: "a6", title: "@SUM(A1:A2)", amount: 1.5, type: "expense", category: "food", date: "2025-03-15", notes: "" },
+  ];
+
+  it("re-imports every exported row with title, amount and date intact (apostrophe prefix aside)", async () => {
+    const rows = await parseCsv(file(transactionsToCSV(exported)), [] as Category[], []);
+    expect(rows).toHaveLength(exported.length);
+    rows.forEach((row, i) => {
+      const src = exported[i];
+      // Only text that starts with a formula character gains a leading apostrophe.
+      const expectedTitle = /^[=+\-@\t\r]/.test(src.title) ? `'${src.title}` : src.title;
+      expect(row.description).toBe(expectedTitle);
+      expect(row.description.replace(/^'/, "")).toBe(src.title);
+      // The importer stores absolute amounts.
+      expect(row.amount).toBe(Math.abs(src.amount));
+      expect(row.date).toBe(src.date);
+    });
   });
 });
