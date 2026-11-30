@@ -118,25 +118,58 @@ export function matchesLegacyPair(
   );
 }
 
+type LegacyKey = Pick<LendBorrowFields, "person" | "amount" | "type" | "date">;
+
+/** True when two entries have identical person, type, amount and date (so identical legacy pairs). */
+export const isLookAlike = (a: LegacyKey, b: LegacyKey): boolean =>
+  a.person === b.person && a.type === b.type && a.amount === b.amount && a.date === b.date;
+
 /**
  * Legacy pair rule. Entries created before T22 have a paired transaction with a random id and
  * no stored link. It is identified by ALL of: the notes marker, the title the page generated
  * ("Lent to <person>" / "Borrowed from <person>"), the mapped type, the amount and the date,
- * all taken from the lend/borrow entry as it was BEFORE the edit or delete. Transactions whose
- * id is the deterministic pair of another lend/borrow entry are excluded (they belong to that
- * entry). Only when exactly one candidate remains is it returned; zero (the entry was edited
- * before, or the transaction was deleted or changed by hand) or several (identical look-alike
- * entries) return null and nothing is touched.
+ * all taken from the lend/borrow entry as it was BEFORE the edit or delete.
+ *
+ * Only when exactly one candidate remains is it returned; otherwise null and nothing is touched:
+ *  - zero candidates (edited before, or the transaction was deleted or changed by hand);
+ *  - several candidates (identical look-alike transactions);
+ *  - a candidate that may belong to someone else: transactions that are the deterministic pair
+ *    of another entry are excluded, and if ANOTHER look-alike entry (same person, type, amount
+ *    and date, different id) has no transaction at its deterministic id, that entry may itself
+ *    be a legacy entry owning the candidate, so the match is ambiguous.
+ *
+ * `presentTxIds` must contain the ids (at least those of the look-alikes' deterministic pairs)
+ * of the transactions that exist for this user.
  */
 export function selectLegacyPair<T extends { id: string; title: string; amount: number; type: string; date: string; notes: string }>(
   candidates: readonly T[],
-  lb: Pick<LendBorrowFields, "person" | "amount" | "type" | "date"> & { id: string },
-  otherLendBorrowIds: Iterable<string>
+  lb: LegacyKey & { id: string },
+  otherEntries: readonly (LegacyKey & { id: string })[],
+  presentTxIds: ReadonlySet<string>
 ): T | null {
-  const claimed = new Set<string>([pairedTransactionId(lb.id)]);
-  for (const id of otherLendBorrowIds) claimed.add(pairedTransactionId(id));
+  const others = otherEntries.filter((o) => o.id !== lb.id);
+  const lookAlikes = others.filter((o) => isLookAlike(o, lb));
+  if (lookAlikes.some((o) => !presentTxIds.has(pairedTransactionId(o.id)))) return null;
+  const claimed = new Set<string>([pairedTransactionId(lb.id), ...others.map((o) => pairedTransactionId(o.id))]);
   const matches = candidates.filter((c) => !claimed.has(c.id) && matchesLegacyPair(c, lb));
   return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * True when `tx` is owned by a lend/borrow entry and must be edited there (cascade is one way:
+ * entry -> transaction). That is the case when its id is a known deterministic pair, or it
+ * carries the notes marker AND some entry matches it by the legacy rule. A marker-only
+ * transaction with no entry (an orphan left by the old edit/delete flow, or an imported row) is
+ * NOT locked, so the user can still fix or delete it on the Transactions page.
+ */
+export function isLockedPairedTransaction(
+  tx: { id: string; title: string; amount: number; type: string; date: string; notes: string },
+  lendBorrowRows: readonly (LegacyKey & { id: string })[],
+  pairedIds: ReadonlySet<string>
+): boolean {
+  if (pairedIds.has(tx.id)) return true;
+  if (!tx.notes.includes(LEND_BORROW_NOTE_MARKER)) return false;
+  return lendBorrowRows.some((lb) => matchesLegacyPair(tx, lb));
 }
 
 /** Set of the paired-transaction ids of the given lend/borrow entries. */

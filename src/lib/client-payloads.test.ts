@@ -33,7 +33,8 @@ const mocks = vi.hoisted(() => {
               return async (arg: unknown) => {
                 calls.push({ model, op, arg });
                 if (op === "createMany") return { count: ((arg as { data: unknown[] }).data ?? []).length };
-                if (op === "updateMany") return { count: 1 };
+                if (op === "updateMany" || op === "deleteMany") return { count: 1 };
+                if (op === "findMany") return [];
                 // A created row comes back as written (the lend-borrow route builds the pair from it).
                 if (op === "create") return { method: "cash", note: "", ...(arg as { data: object }).data };
                 return {};

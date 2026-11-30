@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  isLockedPairedTransaction,
   pairedIdSet,
   pairedTransactionFields,
   pairedTransactionId,
@@ -85,23 +86,57 @@ describe("pairedTransactionPatch", () => {
 });
 
 describe("selectLegacyPair", () => {
+  const none = new Set<string>();
+  const self = { id: "lb1", ...lb };
+  const entry = (id: string, over: Partial<LendBorrowFields> = {}) => ({ id, ...lb, ...over });
+
   it("returns the single matching transaction", () => {
-    expect(selectLegacyPair([tx("a"), tx("b", { amount: 1 })], { id: "lb1", ...lb }, [])?.id).toBe("a");
+    expect(selectLegacyPair([tx("a"), tx("b", { amount: 1 })], self, [], none)?.id).toBe("a");
   });
   it("returns null when none match (edited, deleted, or the marker is gone)", () => {
-    expect(selectLegacyPair([tx("a", { notes: "no marker" })], { id: "lb1", ...lb }, [])).toBeNull();
-    expect(selectLegacyPair([tx("a", { type: "income" })], { id: "lb1", ...lb }, [])).toBeNull();
-    expect(selectLegacyPair([tx("a", { title: "Lent to Karim" })], { id: "lb1", ...lb }, [])).toBeNull();
-    expect(selectLegacyPair([tx("a", { date: "2026-03-11" })], { id: "lb1", ...lb }, [])).toBeNull();
-    expect(selectLegacyPair([], { id: "lb1", ...lb }, [])).toBeNull();
+    expect(selectLegacyPair([tx("a", { notes: "no marker" })], self, [], none)).toBeNull();
+    expect(selectLegacyPair([tx("a", { type: "income" })], self, [], none)).toBeNull();
+    expect(selectLegacyPair([tx("a", { title: "Lent to Karim" })], self, [], none)).toBeNull();
+    expect(selectLegacyPair([tx("a", { date: "2026-03-11" })], self, [], none)).toBeNull();
+    expect(selectLegacyPair([], self, [], none)).toBeNull();
   });
   it("returns null when two look-alikes match (ambiguous)", () => {
-    expect(selectLegacyPair([tx("a"), tx("b")], { id: "lb1", ...lb }, [])).toBeNull();
+    expect(selectLegacyPair([tx("a"), tx("b")], self, [], none)).toBeNull();
   });
   it("ignores transactions that are the deterministic pair of another entry", () => {
     const claimed = tx(pairedTransactionId("lb2"));
-    expect(selectLegacyPair([tx("legacy"), claimed], { id: "lb1", ...lb }, ["lb2"])?.id).toBe("legacy");
-    expect(selectLegacyPair([claimed], { id: "lb1", ...lb }, ["lb2"])).toBeNull();
+    const present = new Set([claimed.id]);
+    expect(selectLegacyPair([tx("legacy"), claimed], self, [entry("lb2")], present)?.id).toBe("legacy");
+    expect(selectLegacyPair([claimed], self, [entry("lb2")], present)).toBeNull();
+  });
+  it("is ambiguous when a look-alike entry has no deterministic pair (it may own the candidate)", () => {
+    // A (self) and B identical; B is legacy, so its pair TB has a random id and is the only candidate.
+    expect(selectLegacyPair([tx("TB")], self, [entry("lb2")], none)).toBeNull();
+    // ...but a look-alike whose deterministic pair exists does not block the match.
+    expect(selectLegacyPair([tx("TA")], self, [entry("lb2")], new Set([pairedTransactionId("lb2")]))?.id).toBe("TA");
+  });
+  it("entries that differ in person, type, amount or date are not look-alikes", () => {
+    for (const over of [{ person: "Karim" }, { type: "borrowed" as const }, { amount: 1 }, { date: "2026-03-11" }]) {
+      expect(selectLegacyPair([tx("TA")], self, [entry("lb2", over)], none)?.id, JSON.stringify(over)).toBe("TA");
+    }
+  });
+  it("never counts the entry itself as a look-alike", () => {
+    expect(selectLegacyPair([tx("TA")], self, [self], none)?.id).toBe("TA");
+  });
+});
+
+describe("isLockedPairedTransaction", () => {
+  const rows = [{ id: "lb1", ...lb }];
+  it("locks a known deterministic pair", () => {
+    expect(isLockedPairedTransaction(tx(pairedTransactionId("lb1"), { notes: "edited" }), rows, pairedIdSet(rows))).toBe(true);
+  });
+  it("locks a marker transaction that an entry owns by the legacy rule", () => {
+    expect(isLockedPairedTransaction(tx("legacy"), rows, pairedIdSet(rows))).toBe(true);
+  });
+  it("does not lock an orphan (marker but no matching entry) or a regular transaction", () => {
+    expect(isLockedPairedTransaction(tx("orphan", { amount: 1 }), rows, pairedIdSet(rows))).toBe(false);
+    expect(isLockedPairedTransaction(tx("plain", { notes: "" }), rows, pairedIdSet(rows))).toBe(false);
+    expect(isLockedPairedTransaction(tx("legacy"), [], new Set())).toBe(false);
   });
 });
 

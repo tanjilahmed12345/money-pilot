@@ -294,6 +294,9 @@ export const useStore = create<Store>()(
       const row = idx >= 0 ? list[idx] : undefined;
       return {
         rk,
+        /** The row as it was before removal, and where it sat (for later reconciliation). */
+        row,
+        idx,
         apply: () => {
           if (row) tombstones.set(rk, { row });
           putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
@@ -354,14 +357,19 @@ export const useStore = create<Store>()(
       const det = pairedTransactionId(lb.id);
       const txs = get().transactions;
       if (txs.some((t) => t.id === det)) return det;
-      return selectLegacyPair(
-        txs,
-        lb,
-        get()
-          .lendBorrowTransactions.filter((r) => r.id !== lb.id)
-          .map((r) => r.id)
-      )?.id;
+      // Same rule as the server (selectLegacyPair): one unambiguous legacy match, else none.
+      return selectLegacyPair(txs, lb, get().lendBorrowTransactions, new Set(txs.map((t) => t.id)))?.id;
     };
+
+    /** `pairedTransactionId` from a lend-borrow PATCH/DELETE reply (undefined: not reported). */
+    const serverPairId = (result: unknown): string | null | undefined => {
+      const v = (result as { pairedTransactionId?: unknown } | null)?.pairedTransactionId;
+      return typeof v === "string" || v === null ? v : undefined;
+    };
+
+    /** Edit or remove the transaction the server named, when nothing else is queued on its row. */
+    const patchTransactionRow = (rowId: string, fn: (t: Transaction) => Transaction) =>
+      set((st) => ({ transactions: st.transactions.map((t) => (t.id === rowId ? fn(t) : t)) }));
 
     /**
      * Undo of a bulk list change. Rows that existed before come back unless a newer mutation
@@ -879,6 +887,10 @@ export const useStore = create<Store>()(
         const txPatch = old ? pairedTransactionPatch(old, { ...updates, category }) : {};
         const tx = pairId && Object.keys(txPatch).length > 0 ? rowPatch("transactions", pairId, txPatch) : null;
         const touched = tx ? [lb.rk, tx.rk] : [lb.rk];
+        // The guessed pair as it was before the edit, to undo a wrong guess.
+        const guessedBefore = pairId
+          ? (get().transactions.find((t) => t.id === pairId) as unknown as AnyRow | undefined)
+          : undefined;
         return {
           action: "update lend/borrow entry",
           keys: touched,
@@ -890,6 +902,23 @@ export const useStore = create<Store>()(
           },
           remote: () =>
             api.lendBorrow.update(id, category === undefined ? updates : { ...updates, category }),
+          // The server says which transaction it really updated. If the local legacy guess was
+          // different, undo the guess and apply the edit to the server's pair instead.
+          onSuccess: (result, ctx) => {
+            const serverId = serverPairId(result);
+            if (serverId === undefined || serverId === (pairId ?? null)) return;
+            if (pairId && !ctx.idle(rowKey("transactions", pairId))) return;
+            if (serverId && !ctx.idle(rowKey("transactions", serverId))) return;
+            if (pairId && guessedBefore) {
+              patchTransactionRow(pairId, (t) => {
+                const next = { ...t } as unknown as AnyRow;
+                // Restore only fields still holding the optimistic value (never clobber newer edits).
+                for (const [k, v] of Object.entries(txPatch)) if (next[k] === v) next[k] = guessedBefore[k];
+                return next as unknown as Transaction;
+              });
+            }
+            if (serverId) patchTransactionRow(serverId, (t) => ({ ...t, ...txPatch }));
+          },
         };
       });
     },
@@ -914,6 +943,24 @@ export const useStore = create<Store>()(
             tx?.rollback();
           },
           remote: () => api.lendBorrow.delete(id),
+          // If the server deleted a different transaction than the local legacy guess (or none),
+          // bring the guessed row back and remove the server's one.
+          onSuccess: (result, ctx) => {
+            const serverId = serverPairId(result);
+            if (serverId === undefined || serverId === (pairId ?? null)) return;
+            if (pairId && !ctx.idle(rowKey("transactions", pairId))) return;
+            if (serverId && !ctx.idle(rowKey("transactions", serverId))) return;
+            set((st) => {
+              let next = st.transactions;
+              if (serverId) next = next.filter((t) => t.id !== serverId);
+              const guessed = tx?.row as unknown as Transaction | undefined;
+              if (guessed && !next.some((t) => t.id === guessed.id)) {
+                next = [...next];
+                next.splice(Math.min(tx?.idx ?? 0, next.length), 0, guessed);
+              }
+              return { transactions: next };
+            });
+          },
           cleanup: () => {
             lb.cleanup();
             tx?.cleanup();

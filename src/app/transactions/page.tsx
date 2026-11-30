@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useStore } from "@/store";
 import { Transaction, FilterState } from "@/types";
-import { pairedIdSet } from "@/lib/lend-borrow-pair";
+import { isLockedPairedTransaction, pairedIdSet } from "@/lib/lend-borrow-pair";
 import { useFilteredTransactions } from "@/hooks/useFilteredTransactions";
 import { TransactionForm } from "@/components/transactions/TransactionForm";
 import { TransactionList } from "@/components/transactions/TransactionList";
@@ -93,6 +93,11 @@ export default function TransactionsPage() {
   };
 
   const openEdit = (t: Transaction) => {
+    // Lend/borrow-generated transactions are edited on the Lend & Borrow page (one-way cascade).
+    if (isLockedPairedTransaction(t, lendBorrowTransactions, pairedIds)) {
+      router.push("/lend-borrow");
+      return;
+    }
     setEditTx(t);
     setFormKey((k) => k + 1);
     setDrawerOpen(true);

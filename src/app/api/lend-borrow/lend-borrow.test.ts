@@ -206,12 +206,47 @@ describe("PATCH /api/lend-borrow/:id", () => {
       expect(tx.transaction.updateMany).toHaveBeenCalledTimes(1);
     });
 
-    it("excludes the deterministic pairs of look-alike entries from the search", async () => {
-      tx.lendBorrowTransaction.findMany.mockResolvedValue([{ id: "twin" }]);
-      tx.transaction.findMany.mockResolvedValue([legacy(pairedTransactionId("twin"))]); // defensive: DB filter bypassed
+    // transaction.findMany is used twice: ids present for look-alike pairs (`id.in`) and candidates.
+    const stubTx = (present: string[], candidates: unknown[]) =>
+      tx.transaction.findMany.mockImplementation(async (a: { where: { id?: { in?: string[] } } }) =>
+        a.where.id?.in ? present.map((id) => ({ id })) : candidates
+      );
+    const twin = { id: "twin", person: "Rahim", type: "lent", amount: 500, date: "2026-03-10" };
+
+    it("looks for look-alike entries by person, type, amount and date, scoped to the user", async () => {
+      stubTx([], []);
       await PATCH(req("PATCH", { amount: 750 }), params());
-      expect(tx.transaction.findMany.mock.calls[0][0].where.id.notIn).toEqual([PAIR_ID, pairedTransactionId("twin")]);
-      expect(tx.transaction.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.lendBorrowTransaction.findMany.mock.calls[0][0].where).toEqual({
+        userId: "user-me", person: "Rahim", type: "lent", date: "2026-03-10", amount: 500, id: { not: ID },
+      });
+    });
+
+    it("a look-alike entry whose own pair exists does not block the match, and its pair is excluded", async () => {
+      tx.lendBorrowTransaction.findMany.mockResolvedValue([twin]);
+      stubTx([pairedTransactionId("twin")], [legacy("old-random-id")]);
+      await PATCH(req("PATCH", { amount: 750 }), params());
+      expect(tx.transaction.findMany.mock.calls[0][0]).toEqual({
+        where: { userId: "user-me", id: { in: [pairedTransactionId("twin")] } }, select: { id: true },
+      });
+      expect(tx.transaction.findMany.mock.calls[1][0].where.id.notIn).toEqual([PAIR_ID, pairedTransactionId("twin")]);
+      expect(tx.transaction.updateMany).toHaveBeenLastCalledWith({ where: { id: "old-random-id", userId: "user-me" }, data: { amount: 750 } });
+    });
+
+    // A and B are identical; B is legacy (random-id pair TB) and A's own deterministic pair is missing.
+    it("A/B: does not touch the legacy pair that may belong to an identical look-alike entry", async () => {
+      tx.lendBorrowTransaction.findMany.mockResolvedValue([twin]);
+      stubTx([], [legacy("TB")]);
+      const res = await PATCH(req("PATCH", { amount: 750 }), params());
+      expect(res.status).toBe(200);
+      expect((await res.json()).pairedTransactionId).toBeNull();
+      expect(tx.transaction.updateMany).toHaveBeenCalledTimes(1); // only the failed deterministic try
+    });
+
+    it("reports which pair it updated (legacy id here; null when untouched)", async () => {
+      stubTx([], [legacy("old-random-id")]);
+      tx.transaction.updateMany.mockResolvedValueOnce({ count: 1 });
+      const res = await PATCH(req("PATCH", { amount: 7 }), params());
+      expect((await res.json()).pairedTransactionId).toBe("old-random-id");
     });
   });
 
@@ -233,6 +268,7 @@ describe("DELETE /api/lend-borrow/:id", () => {
   it("deletes the entry and its paired transaction in one database transaction, scoped to the user", async () => {
     const res = await DELETE(req("DELETE"), params());
     expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, pairedTransactionId: PAIR_ID });
     expect(mocks.prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(tx.lendBorrowTransaction.deleteMany).toHaveBeenCalledWith({ where: { id: ID, userId: "user-me" } });
     expect(tx.transaction.deleteMany).toHaveBeenCalledWith({ where: { id: PAIR_ID, userId: "user-me" } });
@@ -251,6 +287,18 @@ describe("DELETE /api/lend-borrow/:id", () => {
     tx.transaction.findMany.mockResolvedValue([{ id: "old-random-id", title: "Lent to Rahim", amount: 500, type: "expense", date: "2026-03-10", notes: "bKash (Lend & Borrow)" }]);
     await DELETE(req("DELETE"), params());
     expect(tx.transaction.deleteMany).toHaveBeenLastCalledWith({ where: { id: "old-random-id", userId: "user-me" } });
+  });
+
+  it("A/B: does not delete a legacy pair that may belong to an identical look-alike entry", async () => {
+    tx.transaction.deleteMany.mockResolvedValueOnce({ count: 0 });
+    tx.lendBorrowTransaction.findMany.mockResolvedValue([{ id: "twin", person: "Rahim", type: "lent", amount: 500, date: "2026-03-10" }]);
+    tx.transaction.findMany.mockImplementation(async (a: { where: { id?: { in?: string[] } } }) =>
+      a.where.id?.in ? [] : [{ id: "TB", title: "Lent to Rahim", amount: 500, type: "expense", date: "2026-03-10", notes: "bKash (Lend & Borrow)" }]
+    );
+    const res = await DELETE(req("DELETE"), params());
+    expect(res.status).toBe(200);
+    expect((await res.json()).pairedTransactionId).toBeNull();
+    expect(tx.transaction.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("does not delete an ambiguous legacy match", async () => {

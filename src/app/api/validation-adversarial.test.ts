@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
               return async (arg: unknown) => {
                 calls.push({ model, op, arg });
                 if (state.fail) throw state.fail;
+                if (op === "findMany") return [];
                 return {};
               };
             },

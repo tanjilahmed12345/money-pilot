@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCurrency } from "@/utils";
 import { detectAnomalies } from "@/lib/anomaly";
+import { pairedIdSet } from "@/lib/lend-borrow-pair";
 
 const ChartPlaceholder = () => (
   <div className="space-y-4">
@@ -43,13 +44,14 @@ type Tab = "overview" | "trends";
 export default function AnalyticsPage() {
   const transactions = useStore((s) => s.transactions);
   const categories = useStore((s) => s.categories);
+  const lendBorrowTransactions = useStore((s) => s.lendBorrowTransactions);
   const currency = useStore((s) => s.settings.currency);
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
 
   const anomalies = useMemo(
-    () => detectAnomalies(transactions, categories),
-    [transactions, categories]
+    () => detectAnomalies(transactions, categories, new Date(), { pairedIds: pairedIdSet(lendBorrowTransactions) }),
+    [transactions, categories, lendBorrowTransactions]
   );
 
   return (

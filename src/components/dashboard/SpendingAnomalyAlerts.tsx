@@ -4,17 +4,19 @@ import { useMemo } from "react";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { formatCurrency } from "@/utils";
 import { detectAnomalies } from "@/lib/anomaly";
+import { pairedIdSet } from "@/lib/lend-borrow-pair";
 import { Badge } from "@/components/ui/Badge";
 import Link from "next/link";
 
 export function SpendingAnomalyAlerts() {
-  const { transactions, categories, currency } = useShallowStore((s) => ({
-    transactions: s.transactions, categories: s.categories, currency: s.settings.currency,
+  const { transactions, categories, lendBorrowTransactions, currency } = useShallowStore((s) => ({
+    transactions: s.transactions, categories: s.categories,
+    lendBorrowTransactions: s.lendBorrowTransactions, currency: s.settings.currency,
   }));
 
   const anomalies = useMemo(
-    () => detectAnomalies(transactions, categories),
-    [transactions, categories]
+    () => detectAnomalies(transactions, categories, new Date(), { pairedIds: pairedIdSet(lendBorrowTransactions) }),
+    [transactions, categories, lendBorrowTransactions]
   );
 
   if (anomalies.length === 0) return null;

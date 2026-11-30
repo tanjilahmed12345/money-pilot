@@ -21,8 +21,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (bad) return bad;
 
   try {
-    const item = await prisma.$transaction((tx) => updateLendBorrowWithPair(tx, session.userId, id, body));
-    return item ? NextResponse.json(item) : notFound();
+    const result = await prisma.$transaction((tx) => updateLendBorrowWithPair(tx, session.userId, id, body));
+    // `pairedTransactionId` tells the client which transaction was updated (null: none).
+    return result ? NextResponse.json({ ...result.item, pairedTransactionId: result.pairedTransactionId }) : notFound();
   } catch (e) {
     return handlePrismaError(e, "lend-borrow.update");
   }
@@ -36,8 +37,8 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
   const { id } = await params;
   try {
-    const removed = await prisma.$transaction((tx) => deleteLendBorrowWithPair(tx, session.userId, id));
-    return removed ? NextResponse.json({ success: true }) : notFound();
+    const result = await prisma.$transaction((tx) => deleteLendBorrowWithPair(tx, session.userId, id));
+    return result ? NextResponse.json({ success: true, pairedTransactionId: result.pairedTransactionId }) : notFound();
   } catch (e) {
     return handlePrismaError(e, "lend-borrow.delete");
   }
