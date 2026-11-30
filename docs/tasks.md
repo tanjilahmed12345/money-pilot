@@ -26,7 +26,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 ## Phase 2 — Correctness & reliability
 - T20 DONE Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
 - T21 DONE Recurring auto-apply as an idempotent server endpoint: catch up on overdue periods, keep month-end dates stable, make it atomic.
-- T22 PLANNED Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
+- T22 IN_PROGRESS Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
 - T23 DONE Schema: user relations with onDelete Cascade (no category FKs: refs are bare strings incl. "overall"); `@@index([userId, date])`. Decision 2026-11-30: money stays Float (Decimal would change every API payload to strings for an invisible rounding gain; amounts are displayed at 2 dp). Revisit only if a real rounding bug appears.
 - T24 DONE Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
 
@@ -40,8 +40,8 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 PLANNED Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
 - T34 PLANNED Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
-- T35 PLANNED app/error.tsx, per-page skeletons, Calendar/Reports empty states.
-- T36 PLANNED README rewrite (Postgres, JWT, Groq, setup).
+- T35 IN_PROGRESS app/error.tsx, per-page skeletons, Calendar/Reports empty states.
+- T36 IN_PROGRESS README rewrite (Postgres, JWT, Groq, setup).
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
