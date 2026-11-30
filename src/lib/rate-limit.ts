@@ -108,8 +108,8 @@ export async function resetRateLimit(key: string): Promise<void> {
 
 /**
  * Client IP, preferring headers a client cannot forge. This assumes the app runs behind
- * Vercel's edge, which sets x-vercel-forwarded-for and x-real-ip itself and appends the real
- * peer to x-forwarded-for. Outside Vercel these headers are client-controlled, so the limit
+ * Vercel's edge, which sets x-vercel-forwarded-for, x-real-ip and x-forwarded-for itself
+ * (overwriting client values). Outside Vercel these headers are client-controlled, so the limit
  * could be evaded by spoofing them.
  */
 export function getClientIp(req: Request): string {

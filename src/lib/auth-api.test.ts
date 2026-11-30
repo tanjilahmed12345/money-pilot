@@ -81,12 +81,25 @@ describe("requireAuth", () => {
 
   it("falls back to tokenVersion 0 when the column is missing (P2022)", async () => {
     await withCookie(0);
-    mocks.prisma.user.findUnique.mockRejectedValue(missingColumn());
+    mocks.prisma.user.findUnique
+      .mockRejectedValueOnce(missingColumn())
+      .mockResolvedValueOnce({ id: "u1" });
     const [session, res] = await requireAuth();
     expect(res).toBeNull();
     expect(session?.userId).toBe("u1");
     // A token that claims a non-zero version is still rejected in that mode.
     await withCookie(3);
+    mocks.prisma.user.findUnique
+      .mockRejectedValueOnce(missingColumn())
+      .mockResolvedValueOnce({ id: "u1" });
+    expect((await requireAuth())[1]?.status).toBe(401);
+  });
+
+  it("rejects a deleted user even when the tokenVersion column is missing", async () => {
+    await withCookie(0);
+    mocks.prisma.user.findUnique
+      .mockRejectedValueOnce(missingColumn())
+      .mockResolvedValueOnce(null);
     expect((await requireAuth())[1]?.status).toBe(401);
   });
 

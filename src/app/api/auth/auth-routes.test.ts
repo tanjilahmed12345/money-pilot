@@ -213,7 +213,7 @@ describe("POST /api/auth/login", () => {
   });
 
   it("still logs in with tv 0 when User.tokenVersion does not exist yet", async () => {
-    mocks.prisma.user.findUnique.mockRejectedValue(missingColumn());
+    mocks.prisma.user.findUnique.mockRejectedValueOnce(missingColumn()).mockResolvedValue({ id: "u1" });
     const res = await login(post("login", { email: "alice@example.com", password: "pw" }));
     expect(res.status).toBe(200);
     expect((await verifyToken(cookieToken(res) as string))?.tv).toBe(0);
@@ -299,6 +299,7 @@ describe("POST /api/auth/register", () => {
   it.each([
     ["P2002", { code: "P2002" }],
     ["P2010 with Postgres 23505", { code: "P2010", meta: { driverAdapterError: { cause: { originalCode: "23505" } } } }],
+    ["P2010 with adapter-pg UniqueConstraintViolation", { code: "P2010", meta: { driverAdapterError: { name: "DriverAdapterError", cause: { kind: "UniqueConstraintViolation", constraint: { fields: ["email"] } } } } }],
   ])("maps a unique-constraint race (%s) to 409", async (_label, extra) => {
     mocks.insertUser.mockRejectedValue(Object.assign(new Error("dup"), extra));
     expect((await register(post("register", body))).status).toBe(409);
@@ -360,7 +361,7 @@ describe("POST /api/auth/logout", () => {
 
   it("still logs out when the tokenVersion column is missing", async () => {
     mocks.cookieGet.mockReturnValue({ value: await createToken({ userId: "u1", email: "a@b.com", name: "A", tv: 0 }) });
-    mocks.prisma.user.findUnique.mockRejectedValue(missingColumn());
+    mocks.prisma.user.findUnique.mockRejectedValueOnce(missingColumn()).mockResolvedValue({ id: "u1" });
     mocks.prisma.user.update.mockRejectedValue(missingColumn());
     const res = await logout();
     expect(res.status).toBe(200);

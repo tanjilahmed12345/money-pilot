@@ -16,10 +16,10 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 ## Phase 1 — Security & data integrity (Critical/High)
 - T10 DONE Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` accepted on create (UUID only, needed for optimistic updates); server-issued ids belong to T20.
 - T11 IN_PROGRESS Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
-- T12 IN_PROGRESS Auth hardening: rate limits on login, register, forgot-password and AI routes. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
+- T12 IN_PROGRESS Auth hardening: rate limits on login and register (AI-route limits moved to T14; forgot-password is now 410). JWT_SECRET under 32 chars warns rather than throws, so a short live secret cannot take the site down; owner to rotate. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
 - T13 IN_PROGRESS Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
-- T14 PLANNED AI routes: requireAuth, input caps, generic errors, privacy note that data goes to Groq.
-- T15 IN_PROGRESS CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
+- T14 PLANNED AI routes: requireAuth, per-user rate limits (reuse src/lib/rate-limit.ts), input caps, generic errors, privacy note that data goes to Groq.
+- T15 DONE CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
 
 ## Phase 2 — Correctness & reliability
 - T20 PLANNED Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
@@ -28,7 +28,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T23 PLANNED Schema: user relations with onDelete Cascade; category FKs with SetNull; `@@index([userId, date])`; money as Decimal(14,2) (migration with data copy).
 - T24 PLANNED Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
 
-- T25 PLANNED Client data quirks found in T10: liability type read back as `other_liability` (client expects "other"); goals unlink sends `category: undefined` so it never persists; a bad CSV row 400s the whole import with no user feedback (show per-row errors).
+- T25 PLANNED Client data quirks found in T10: liability type read back as `other_liability` (client expects "other"); goals unlink sends `category: undefined` so it never persists; a bad CSV row 400s the whole import with no user feedback (show per-row errors); importer should strip the export guard apostrophe before = + - @.
 
 ## Phase 3 — UX
 - T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.

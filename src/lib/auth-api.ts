@@ -29,7 +29,9 @@ export async function getTokenVersion(userId: string): Promise<number | null> {
   } catch (err) {
     if (isMissingColumn(err)) {
       console.warn("[auth] User.tokenVersion column missing; run migrations. Treating as 0.");
-      return 0;
+      // Still reject tokens for users that no longer exist.
+      const exists = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+      return exists ? 0 : null;
     }
     throw err;
   }

@@ -70,14 +70,18 @@ export async function createUser(
 }
 
 /**
- * True for a unique-constraint violation. A raw-query violation may surface as P2002 or as
- * P2010 carrying Postgres code 23505 (somewhere in the error's meta), so check both.
+ * True for a unique-constraint violation. A raw-query violation may surface as P2002, or as
+ * P2010 whose meta carries either the adapter's mapped cause
+ * (driverAdapterError.cause.kind === "UniqueConstraintViolation", what @prisma/adapter-pg
+ * produces for real Postgres) or the raw Postgres code 23505.
  */
 export function isUniqueViolation(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const code = (err as { code?: unknown }).code;
   if (code === "P2002") return true;
   if (code !== "P2010") return false;
+  const meta = (err as { meta?: { driverAdapterError?: { cause?: { kind?: unknown } } } }).meta;
+  if (meta?.driverAdapterError?.cause?.kind === "UniqueConstraintViolation") return true;
   try {
     return JSON.stringify((err as { meta?: unknown }).meta ?? {}).includes("23505");
   } catch {
