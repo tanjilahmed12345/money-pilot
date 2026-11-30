@@ -18,6 +18,7 @@ import {
   RecurringTag,
   TransactionType,
 } from "@prisma/client";
+import { ACCOUNT_REF_RE, ACCOUNT_TYPES } from "./account-rules";
 import { LIMITS, isRealDate, roundMoney } from "./validation-rules";
 
 // ─── Limits ────────────────────────────────────────────────
@@ -103,6 +104,50 @@ export const transactionCreateSchema = z.strictObject({
 
 export const transactionUpdateSchema = z
   .strictObject(transactionShape)
+  .partial()
+  .refine(nonEmpty, NON_EMPTY_MSG);
+
+// ─── Accounts (T40b) ───────────────────────────────────────
+
+/**
+ * Reference to an account: lenient UUID SHAPE, not `z.uuid()`, because the default account id is
+ * an md5 (see account-rules.ts `defaultAccountId`), not a version/variant-valid UUID. Whether the
+ * account exists and belongs to the user is checked server-side.
+ */
+export const accountRef = z.string().regex(ACCOUNT_REF_RE, "Invalid account id");
+
+/**
+ * Optional `accountId` / `toAccountId` (null clears) for the transaction and recurring schemas.
+ * NOT yet spread into `transactionShape` / `recurringShape`: the routes pass the parsed body
+ * straight to Prisma (`data: body`), so accepting these keys before the schema and the route
+ * checks exist (T40d, T40e) would turn a client request into a Prisma "unknown argument" 500.
+ * T40d/T40e add `...accountFieldsShape` to those shapes together with the route changes.
+ */
+export const accountFieldsShape = {
+  accountId: accountRef.nullable().optional(),
+  toAccountId: accountRef.nullable().optional(),
+};
+
+/** Opening balance may be negative (card debt); rounded to 2 dp like every money amount. */
+const openingBalance = roundedNumber.pipe(z.number().gte(-LIMITS.maxAmount).lte(LIMITS.maxAmount));
+
+const accountShape = {
+  name: text(LIMITS.name),
+  type: z.enum(ACCOUNT_TYPES),
+  openingBalance,
+  sortOrder: z.number().int().gte(0).lte(1_000_000),
+};
+
+// openingBalance and sortOrder are optional on create (column defaults / max+1 on the server).
+export const accountCreateSchema = z.strictObject({
+  id: uuid.optional(),
+  ...accountShape,
+  openingBalance: accountShape.openingBalance.optional(),
+  sortOrder: accountShape.sortOrder.optional(),
+});
+
+export const accountUpdateSchema = z
+  .strictObject({ ...accountShape, archived: z.boolean() })
   .partial()
   .refine(nonEmpty, NON_EMPTY_MSG);
 

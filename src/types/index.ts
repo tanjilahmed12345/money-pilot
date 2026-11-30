@@ -8,6 +8,23 @@ export interface Transaction {
   category: string;
   date: string; // ISO date string
   notes: string;
+  // Accounts (T40). Optional: rows from before accounts exist carry none, and a missing or unknown
+  // id resolves to the default account at read time. For a transfer, accountId is the source and
+  // toAccountId the destination.
+  accountId?: string | null;
+  toAccountId?: string | null;
+}
+
+export type AccountType = "cash" | "mobile_wallet" | "bank" | "card" | "other";
+
+export interface Account {
+  id: string;
+  name: string;
+  type: AccountType;
+  openingBalance: number; // may be negative (card debt)
+  archived: boolean;
+  sortOrder: number;
+  createdAt: string; // ISO date-time string
 }
 
 export interface Category {
@@ -46,6 +63,8 @@ export interface RecurringTransaction {
   nextDueDate?: string;
   paused?: boolean;
   tag?: RecurringTag;
+  accountId?: string | null;
+  toAccountId?: string | null;
 }
 
 export interface SavingsGoal {
