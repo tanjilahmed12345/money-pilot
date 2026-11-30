@@ -296,7 +296,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
           }}
           placeholder="e.g., Grocery shopping"
           error={errors.title}
-          hint="If no saved rule or keyword matches, the merchant name and your category names are sent to Groq to suggest a category."
+          hint="If no saved rule or keyword matches, the merchant name and your category names and IDs are sent to Groq to suggest a category."
           endAdornment={
             aiLoading ? (
               <span

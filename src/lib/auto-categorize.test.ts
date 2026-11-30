@@ -88,6 +88,33 @@ describe("aiCategorize", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([401, 500, 502, 504])("backs off for 60 s after %i and does not cache the failure", async (status) => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue(json({ error: "x" }, { status }));
+    expect(await aiCategorize("Shop A", CATS)).toBeNull();
+    expect(isAiCategorizeBlocked()).toBe(true);
+    expect(await aiCategorize("Shop B", CATS)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(59_000);
+    expect(isAiCategorizeBlocked()).toBe(true);
+    vi.advanceTimersByTime(2_000);
+    expect(isAiCategorizeBlocked()).toBe(false);
+
+    // The same merchant asks again (the failure was not cached as "no match") and can succeed.
+    fetchMock.mockResolvedValue(json({ categoryId: "cat-food" }));
+    expect(await aiCategorize("Shop A", CATS)).toBe("cat-food");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not back off after other client errors such as 400, and does not cache them", async () => {
+    fetchMock.mockResolvedValue(json({ error: "bad" }, { status: 400 }));
+    expect(await aiCategorize("Shop A", CATS)).toBeNull();
+    expect(isAiCategorizeBlocked()).toBe(false);
+    expect(await aiCategorize("Shop A", CATS)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("returns null on a network error or malformed JSON", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("network"));
     expect(await aiCategorize("Shop A", CATS)).toBeNull();

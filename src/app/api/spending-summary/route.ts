@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson } from "@/lib/api-utils";
 import { requireAuth } from "@/lib/auth-api";
-import { aiRateLimited, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
-import { rateLimit, rateLimitKey } from "@/lib/rate-limit";
+import { aiLimitResponse, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
+import { rateLimit, rateLimitKey, refundRateLimit } from "@/lib/rate-limit";
 import { spendingSummarySchema } from "@/lib/validation";
 
 /** Per user, per day. */
@@ -20,12 +20,10 @@ export async function POST(req: NextRequest) {
   if (bad) return bad;
   const { weeklySpending, priorWeekSpending, totalIncome, totalExpense, currency, period } = body;
 
-  const limit = await rateLimit(
-    rateLimitKey("ai-spending-summary", session.userId),
-    SUMMARY_LIMIT,
-    SUMMARY_WINDOW_MS
-  );
-  if (!limit.ok) return aiRateLimited(limit.retryAfter);
+  // Fail closed: every call here costs a Groq request, so a broken limiter must not mean no limit.
+  const limitKey = rateLimitKey("ai-spending-summary", session.userId);
+  const limit = await rateLimit(limitKey, SUMMARY_LIMIT, SUMMARY_WINDOW_MS, { failClosed: true });
+  if (!limit.ok) return aiLimitResponse(limit);
 
   const rows = (list: typeof weeklySpending) =>
     list
@@ -61,9 +59,14 @@ Keep it concise, warm, and encouraging. Use the currency symbol ${currency} for 
     ],
     300
   );
-  if (!result.ok) return aiUnavailable();
+  // The user got nothing for a failed call: give the quota unit back.
+  if (!result.ok) {
+    await refundRateLimit(limitKey);
+    return aiUnavailable();
+  }
   if (result.text.length > MAX_SUMMARY_CHARS) {
     console.error("[spending-summary] model output too long", { length: result.text.length });
+    await refundRateLimit(limitKey);
     return aiUnavailable();
   }
 

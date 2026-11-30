@@ -5,7 +5,14 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("./prisma", () => ({ prisma: mocks.prisma }));
 
-import { getClientIp, rateLimit, rateLimitKey, resetRateLimit, tooManyRequests } from "./rate-limit";
+import {
+  getClientIp,
+  rateLimit,
+  rateLimitKey,
+  refundRateLimit,
+  resetRateLimit,
+  tooManyRequests,
+} from "./rate-limit";
 
 const WINDOW = 15 * 60 * 1000;
 
@@ -76,6 +83,82 @@ describe("rateLimit", () => {
     const res = await rateLimit("k", 5, WINDOW);
     expect(mocks.prisma.$executeRaw).toHaveBeenCalledTimes(1);
     expect(res.ok).toBe(false);
+  });
+});
+
+describe("rateLimit with failClosed", () => {
+  const closed = { failClosed: true };
+
+  it("still allows and blocks by count when the database works", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ count: 5, retryAfter: 600 }]);
+    expect(await rateLimit("k", 5, WINDOW, closed)).toEqual({ ok: true, retryAfter: 0 });
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ count: 6, retryAfter: 600 }]);
+    expect(await rateLimit("k", 5, WINDOW, closed)).toEqual({ ok: false, retryAfter: 600 });
+  });
+
+  it("refuses with unavailable (not a 429 wait) on a database error, logging name and code only", async () => {
+    mocks.prisma.$queryRaw.mockRejectedValue(
+      Object.assign(new Error("connection refused for user=secret"), { code: "ECONNREFUSED" })
+    );
+    expect(await rateLimit("k", 5, WINDOW, closed)).toEqual({ ok: false, retryAfter: 0, unavailable: true });
+    expect(console.error).toHaveBeenCalledWith(
+      "[rate-limit] failing closed",
+      expect.objectContaining({ code: "ECONNREFUSED" })
+    );
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("secret");
+  });
+
+  it("refuses when the upsert returns no row", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([]);
+    expect(await rateLimit("k", 5, WINDOW, closed)).toMatchObject({ ok: false, unavailable: true });
+  });
+
+  it.each([
+    ["Prisma P2021", Object.assign(new Error("The table does not exist"), { code: "P2021" })],
+    ["Postgres 42P01 in meta", Object.assign(new Error("Raw query failed"), { code: "P2010", meta: { code: "42P01" } })],
+    ["a relation-does-not-exist message", new Error('relation "RateLimit" does not exist')],
+    ["a nested cause", Object.assign(new Error("driver"), { cause: { code: "42P01" } })],
+  ])("stays fail-open and logs when the RateLimit table is missing (%s)", async (_label, err) => {
+    mocks.prisma.$queryRaw.mockRejectedValue(err);
+    expect(await rateLimit("k", 5, WINDOW, closed)).toEqual({ ok: true, retryAfter: 0 });
+    expect(console.error).toHaveBeenCalledWith("[rate-limit] failing open", expect.anything());
+  });
+
+  it("treats a missing COLUMN (message mentions the relation) as a real error, not a missing table", async () => {
+    mocks.prisma.$queryRaw.mockRejectedValue(
+      new Error('Raw query failed. Code: `42703`. Message: `column "count" of relation "RateLimit" does not exist`')
+    );
+    expect(await rateLimit("k", 5, WINDOW, closed)).toEqual({ ok: false, retryAfter: 0, unavailable: true });
+  });
+
+  it("without the option a database error is still fail-open", async () => {
+    mocks.prisma.$queryRaw.mockRejectedValue(new Error("boom"));
+    expect(await rateLimit("k", 5, WINDOW)).toEqual({ ok: true, retryAfter: 0 });
+    expect(await rateLimit("k", 5, WINDOW, { failClosed: false })).toEqual({ ok: true, retryAfter: 0 });
+  });
+});
+
+describe("refundRateLimit", () => {
+  it("is one tagged UPDATE that floors at 0 and only touches a live window", async () => {
+    mocks.prisma.$executeRaw.mockResolvedValue(1);
+    await refundRateLimit("abc");
+    expect(mocks.prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(mocks.prisma.$queryRaw).not.toHaveBeenCalled();
+    const [strings, key] = mocks.prisma.$executeRaw.mock.calls[0];
+    const sql = strings.join("?");
+    expect(sql).toContain('UPDATE "RateLimit"');
+    expect(sql).toContain('GREATEST("count" - 1, 0)');
+    expect(sql).toMatch(/WHERE "key" = \? AND "resetAt" >/);
+    expect(sql).not.toContain("abc");
+    expect(key).toBe("abc");
+  });
+
+  it("fails open: logs name and code and swallows any error", async () => {
+    mocks.prisma.$executeRaw.mockRejectedValue(Object.assign(new Error("secret=1"), { code: "P2021" }));
+    await expect(refundRateLimit("abc")).resolves.toBeUndefined();
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain("P2021");
+    expect(logged).not.toContain("secret=1");
   });
 });
 

@@ -6,6 +6,20 @@ export interface RateLimitResult {
   ok: boolean;
   /** Seconds until the window resets (0 when ok). */
   retryAfter: number;
+  /**
+   * Only set with `failClosed`: the counter could not be read (database error), so the request
+   * was refused for that reason and not because the caller used up its quota. Not a 429.
+   */
+  unavailable?: boolean;
+}
+
+export interface RateLimitOptions {
+  /**
+   * Refuse the request when the database errors, instead of letting it through. Use for routes
+   * that cost money (Groq). A missing RateLimit table is still treated as fail-open, because
+   * the owner may not have applied the migration yet.
+   */
+  failClosed?: boolean;
 }
 
 /** Probability that a call also prunes long-expired rows, to keep the table small. */
@@ -24,13 +38,16 @@ interface Row {
  * $executeRaw only returns an affected-row number. The DB clock is used so instances
  * cannot disagree about time.
  *
- * Fails OPEN: if the RateLimit table is missing (P2021 / migration not run) or the DB errors,
- * the request is allowed and the problem is logged. Login keeps working either way.
+ * Fails OPEN by default: if the RateLimit table is missing (P2021 / migration not run) or the DB
+ * errors, the request is allowed and the problem is logged. Login keeps working either way.
+ * With `{ failClosed: true }` a DB error refuses the request (`unavailable: true`), except when
+ * the table is missing, which stays fail-open (and logged).
  */
 export async function rateLimit(
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  options: RateLimitOptions = {}
 ): Promise<RateLimitResult> {
   try {
     const windowSecs = windowMs / 1000;
@@ -75,15 +92,59 @@ export async function rateLimit(
     return { ok: true, retryAfter: 0 };
   } catch (err) {
     // Log only the error name and code: Prisma messages can embed query parameters.
-    const code =
-      typeof err === "object" && err !== null && "code" in err
-        ? String((err as { code: unknown }).code)
-        : undefined;
-    console.error("[rate-limit] failing open", {
-      name: err instanceof Error ? err.name : typeof err,
-      code,
-    });
+    const name = err instanceof Error ? err.name : typeof err;
+    const code = errorCode(err);
+    if (options.failClosed && !isMissingTable(err)) {
+      console.error("[rate-limit] failing closed", { name, code });
+      return { ok: false, retryAfter: 0, unavailable: true };
+    }
+    console.error("[rate-limit] failing open", { name, code });
     return { ok: true, retryAfter: 0 };
+  }
+}
+
+function errorCode(err: unknown): string | undefined {
+  return typeof err === "object" && err !== null && "code" in err
+    ? String((err as { code: unknown }).code)
+    : undefined;
+}
+
+/**
+ * True when the error means the RateLimit table does not exist (migration not applied):
+ * Prisma P2021, or a raw-query failure carrying Postgres 42P01 (undefined_table), including
+ * the "relation ... does not exist" text.
+ */
+function isMissingTable(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as {
+    code?: unknown;
+    message?: unknown;
+    meta?: { code?: unknown; message?: unknown };
+    cause?: unknown;
+  };
+  if (e.code === "P2021" || e.code === "42P01" || e.meta?.code === "42P01") return true;
+  const text = [e.message, e.meta?.message].filter((m): m is string => typeof m === "string").join(" ");
+  if (/(?<!of )relation "[^"]*" does not exist/i.test(text)) return true;
+  return e.cause !== undefined && e.cause !== err ? isMissingTable(e.cause) : false;
+}
+
+/**
+ * Give back one unit of a counter (never below 0), e.g. when the AI provider failed and the
+ * user got nothing for the call that was just counted. One atomic UPDATE; only touches a live
+ * window. Fails open like rateLimit(): a missing table or DB error is logged and ignored.
+ */
+export async function refundRateLimit(key: string): Promise<void> {
+  try {
+    await prisma.$executeRaw`
+      UPDATE "RateLimit"
+      SET "count" = GREATEST("count" - 1, 0)
+      WHERE "key" = ${key} AND "resetAt" > (now() AT TIME ZONE 'UTC')
+    `;
+  } catch (err) {
+    console.error("[rate-limit] refund failed (ignored)", {
+      name: err instanceof Error ? err.name : typeof err,
+      code: errorCode(err),
+    });
   }
 }
 
@@ -95,13 +156,9 @@ export async function resetRateLimit(key: string): Promise<void> {
   try {
     await prisma.$executeRaw`DELETE FROM "RateLimit" WHERE "key" = ${key}`;
   } catch (err) {
-    const code =
-      typeof err === "object" && err !== null && "code" in err
-        ? String((err as { code: unknown }).code)
-        : undefined;
     console.error("[rate-limit] reset failed (ignored)", {
       name: err instanceof Error ? err.name : typeof err,
-      code,
+      code: errorCode(err),
     });
   }
 }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseJson } from "@/lib/api-utils";
 import { requireAuth } from "@/lib/auth-api";
-import { aiRateLimited, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
-import { rateLimit, rateLimitKey } from "@/lib/rate-limit";
+import { aiLimitResponse, aiUnavailable, cleanForPrompt, groqChat } from "@/lib/groq";
+import { rateLimit, rateLimitKey, refundRateLimit } from "@/lib/rate-limit";
 import { categorizeMerchantSchema } from "@/lib/validation";
 
 /** Per user, per hour. The client caches results and stops asking after a 429. */
@@ -25,12 +25,10 @@ export async function POST(req: NextRequest) {
   if (bad) return bad;
   const { merchant, categories } = body;
 
-  const limit = await rateLimit(
-    rateLimitKey("ai-categorize", session.userId),
-    CATEGORIZE_LIMIT,
-    CATEGORIZE_WINDOW_MS
-  );
-  if (!limit.ok) return aiRateLimited(limit.retryAfter);
+  // Fail closed: every call here costs a Groq request, so a broken limiter must not mean no limit.
+  const limitKey = rateLimitKey("ai-categorize", session.userId);
+  const limit = await rateLimit(limitKey, CATEGORIZE_LIMIT, CATEGORIZE_WINDOW_MS, { failClosed: true });
+  if (!limit.ok) return aiLimitResponse(limit);
 
   // The prompt shows cleaned ids; map them back to the caller's real ids (first one wins).
   const byPromptId = new Map<string, string>();
@@ -57,7 +55,11 @@ export async function POST(req: NextRequest) {
     ],
     50
   );
-  if (!result.ok) return aiUnavailable();
+  if (!result.ok) {
+    // The user got nothing for this call: give the quota unit back.
+    await refundRateLimit(limitKey);
+    return aiUnavailable();
+  }
 
   // Only an id from the provided list is acceptable: exact match first, then a single whole-token hit.
   const reply = normalizeReply(result.text);

@@ -75,7 +75,7 @@ export function matchCategory(
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000;
 /** Never stay quiet for longer than the server's window. */
 const MAX_COOLDOWN_MS = 60 * 60 * 1000;
-/** Short pause after the AI service reports itself unavailable (503). */
+/** Short pause after the AI route fails: unavailable (503 / any 5xx) or session expired (401). */
 const UNAVAILABLE_COOLDOWN_MS = 60_000;
 const CACHE_MAX = 200;
 
@@ -88,7 +88,7 @@ export function resetAiCategorizeState(): void {
   cache.clear();
 }
 
-/** True while the client is backing off after a 429 / 503 and will not call the API. */
+/** True while the client is backing off after a 429 / 401 / 5xx and will not call the API. */
 export function isAiCategorizeBlocked(): boolean {
   return Date.now() < blockedUntil;
 }
@@ -102,8 +102,8 @@ function cooldownFromHeader(value: string | null): number {
 /**
  * Ask the server (which asks Groq) to categorize an unknown merchant.
  * Returns a category ID, or null when there is no answer for any reason: rate limit (429),
- * unavailable AI (503), network failure or an unrecognised merchant. Never throws.
- * After a 429 or 503 it stops calling the API until the cooldown ends. Definitive answers
+ * session expired (401), unavailable AI or other server error (5xx), network failure or an unrecognised merchant. Never throws.
+ * After a 429, 401 or 5xx it stops calling the API until the cooldown ends. Definitive answers
  * (including "no match") are cached so retyping the same merchant costs no quota.
  */
 export async function aiCategorize(
@@ -128,7 +128,8 @@ export async function aiCategorize(
       blockedUntil = Date.now() + cooldownFromHeader(res.headers.get("Retry-After"));
       return null;
     }
-    if (res.status === 503) {
+    if (res.status === 401 || res.status >= 500) {
+      // Not cached: the first attempt after the cooldown asks again.
       blockedUntil = Date.now() + UNAVAILABLE_COOLDOWN_MS;
       return null;
     }

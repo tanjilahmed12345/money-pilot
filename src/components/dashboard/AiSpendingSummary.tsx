@@ -168,7 +168,7 @@ export function AiSpendingSummary() {
       )}
 
       <p className="text-xs text-[var(--muted-foreground)] mt-3">
-        Generating a summary sends your category names and spending totals for the last two weeks to Groq.
+        Generating a summary sends your category names, amounts and transaction counts, and income/expense totals for the last two weeks to Groq.
       </p>
     </Card>
   );

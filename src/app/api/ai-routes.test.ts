@@ -301,6 +301,114 @@ describe("POST /api/spending-summary", () => {
   });
 });
 
+const isRefund = (c: unknown[]) => (c[0] as string[]).join("?").includes('UPDATE "RateLimit"');
+const refunds = () => (mocks.prisma.$executeRaw.mock.calls as unknown[][]).filter(isRefund);
+
+describe("fail-closed limiter on the Groq routes", () => {
+  const dbDown = () =>
+    mocks.prisma.$queryRaw.mockRejectedValue(Object.assign(new Error("down"), { code: "ECONNREFUSED" }));
+  const tableMissing = () =>
+    mocks.prisma.$queryRaw.mockRejectedValue(Object.assign(new Error("no table"), { code: "P2021" }));
+
+  it.each([
+    ["categorize-merchant", () => categorize(catReq())],
+    ["spending-summary", () => spendingSummary(sumReq())],
+  ])("%s answers 503 and never calls Groq when the limiter database fails", async (_name, call) => {
+    dbDown();
+    const res = await call();
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBeNull();
+    expect(await res.json()).toEqual({ error: "AI features are unavailable right now" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(refunds()).toHaveLength(0);
+  });
+
+  it.each([
+    ["categorize-merchant", () => categorize(catReq()), "cat-food"],
+    ["spending-summary", () => spendingSummary(sumReq()), "You spent most on Food."],
+  ])("%s stays fail-open when the RateLimit table is missing (migration not run)", async (_name, call, reply) => {
+    tableMissing();
+    fetchMock.mockResolvedValue(groqReply(reply));
+    expect((await call()).status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ai-summary save (never calls Groq) stays fail-open on a database error", async () => {
+    dbDown();
+    mocks.prisma.aiSummary.upsert.mockResolvedValue({ id: "s1" });
+    const res = await saveSummary(
+      post("ai-summary", { text: "x", generatedAt: new Date().toISOString(), transactionCount: 1 })
+    );
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("quota refund when Groq fails", () => {
+  const failures: [string, () => void][] = [
+    ["an upstream error", () => fetchMock.mockResolvedValue(new Response("x", { status: 500 }))],
+    ["a bad response shape", () => fetchMock.mockResolvedValue(groqReply(42))],
+    ["a network failure", () => fetchMock.mockRejectedValue(new TypeError("fetch failed"))],
+    ["a missing key", () => vi.stubEnv("GROQ_API_KEY", "")],
+  ];
+
+  it.each(failures)("categorize-merchant refunds the counted call after %s", async (_label, fail) => {
+    fail();
+    const res = await categorize(catReq());
+    expect(res.status).toBe(503);
+    expect(refunds()).toHaveLength(1);
+    expect(refunds()[0][1]).toBe(rateLimitKey("ai-categorize", SESSION.userId));
+  });
+
+  it.each(failures)("spending-summary refunds the counted call after %s", async (_label, fail) => {
+    fail();
+    const res = await spendingSummary(sumReq());
+    expect(res.status).toBe(503);
+    expect(refunds()).toHaveLength(1);
+    expect(refunds()[0][1]).toBe(rateLimitKey("ai-spending-summary", SESSION.userId));
+  });
+
+  it("refunds after a timeout", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          (init.signal as AbortSignal).addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError"))
+          );
+        })
+    );
+    const pending = categorize(catReq());
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await pending).status).toBe(503);
+    expect(refunds()).toHaveLength(1);
+  });
+
+  it("refunds when the summary text is too long to be valid", async () => {
+    fetchMock.mockResolvedValue(groqReply("x".repeat(5000)));
+    expect((await spendingSummary(sumReq())).status).toBe(503);
+    expect(refunds()).toHaveLength(1);
+  });
+
+  it("does not refund on success, on an unrecognised category, or when rate limited", async () => {
+    fetchMock.mockResolvedValue(groqReply("cat-food"));
+    expect((await categorize(catReq())).status).toBe(200);
+    fetchMock.mockResolvedValue(groqReply("no idea"));
+    expect(await (await categorize(catReq())).json()).toEqual({ categoryId: null });
+    fetchMock.mockResolvedValue(groqReply("fine"));
+    expect((await spendingSummary(sumReq())).status).toBe(200);
+    rateLimitCount(99);
+    expect((await categorize(catReq())).status).toBe(429);
+    expect((await spendingSummary(sumReq())).status).toBe(429);
+    expect(refunds()).toHaveLength(0);
+  });
+
+  it("still answers 503 when the refund itself fails", async () => {
+    fetchMock.mockResolvedValue(new Response("x", { status: 500 }));
+    mocks.prisma.$executeRaw.mockRejectedValue(new Error("db down"));
+    expect((await categorize(catReq())).status).toBe(503);
+  });
+});
+
 describe("POST /api/ai-summary", () => {
   const saveBody = { text: "summary", generatedAt: new Date().toISOString(), transactionCount: 4 };
 
@@ -310,6 +418,22 @@ describe("POST /api/ai-summary", () => {
     expect(res.status).toBe(201);
     expect(mocks.prisma.aiSummary.upsert.mock.calls[0][0].where).toEqual({ userId: SESSION.userId });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows exactly 30 saves per hour and blocks the 31st (hashed key, 1 h window)", async () => {
+    mocks.prisma.aiSummary.upsert.mockResolvedValue({ id: "s1" });
+    rateLimitCount(30);
+    expect((await saveSummary(post("ai-summary", saveBody))).status).toBe(201);
+    const [, key, windowSecs] = rlCalls()[0] as [unknown, string, number];
+    expect(key).toBe(rateLimitKey("ai-summary-save", SESSION.userId));
+    expect(windowSecs).toBe(3600);
+
+    mocks.prisma.aiSummary.upsert.mockClear();
+    rateLimitCount(31, 900);
+    const blocked = await saveSummary(post("ai-summary", saveBody));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBe("900");
+    expect(mocks.prisma.aiSummary.upsert).not.toHaveBeenCalled();
   });
 
   it("returns 429 with Retry-After beyond 30 saves per hour", async () => {

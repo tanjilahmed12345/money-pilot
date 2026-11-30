@@ -27,6 +27,8 @@ export async function POST(req: NextRequest) {
 
   // This route only stores text (it never calls Groq). The limit stops a client from hammering
   // the table; a user generates at most 10 summaries a day, so 30 saves an hour is generous.
+  // Deliberately fail-open (no failClosed): saving costs no Groq call, so a limiter outage must
+  // not stop users from saving their own summary.
   const limit = await rateLimit(rateLimitKey("ai-summary-save", session.userId), 30, 60 * 60 * 1000);
   if (!limit.ok) return aiRateLimited(limit.retryAfter);
 

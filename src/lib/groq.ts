@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { RateLimitResult } from "./rate-limit";
 
 /**
  * Shared helpers for the routes that call Groq (categorize-merchant, spending-summary).
@@ -50,6 +51,8 @@ export async function groqChat(
     if (!res.ok) {
       // Status only: the body can echo request content and is never forwarded.
       console.error("[groq] upstream error", { status: res.status });
+      // Release the connection without reading the body.
+      res.body?.cancel().catch(() => undefined);
       return { ok: false, reason: "upstream" };
     }
 
@@ -78,23 +81,37 @@ export function aiUnavailable(): NextResponse {
   return NextResponse.json({ error: AI_UNAVAILABLE_MESSAGE }, { status: 503 });
 }
 
-// Control characters (C0, DEL, C1), line/paragraph separators, zero-width and bidi controls, BOM.
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+// Control characters (C0, DEL, C1) become spaces so words stay apart.
+const CONTROL_CHARS = /\p{Cc}/gu;
+// Format characters (zero-width, bidi controls, BOM, soft hyphen, ...) and the Unicode tag block
+// U+E0000-E007F (invisible "ASCII smuggling"; also category Cf) are dropped.
+const INVISIBLE_CHARS = /[\p{Cf}\u{E0000}-\u{E007F}]/gu;
 
 /**
- * Make a user-supplied string safe to embed in a prompt as DATA: control characters become
- * spaces, whitespace is collapsed, and `<` `>` are removed so the string cannot close or fake the
- * delimiter tags the prompts use. This does not make injection impossible; it keeps the
+ * Make a user-supplied string safe to embed in a prompt as DATA: NFKC-normalise first (so
+ * look-alikes such as fullwidth ＜＞ become plain `<` `>` and are caught below), turn control
+ * characters into spaces, drop invisible format / tag characters, remove `<` `>` so the string
+ * cannot close or fake the delimiter tags the prompts use, and collapse whitespace. This does not make injection impossible; it keeps the
  * structure of the prompt intact. The impact of a successful injection is limited to the
  * caller's own output.
  */
 export function cleanForPrompt(value: string, maxLength = 200): string {
   return value
-    .replace(UNSAFE_CHARS, " ")
+    .normalize("NFKC")
+    .replace(CONTROL_CHARS, " ")
+    .replace(INVISIBLE_CHARS, "")
     .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLength);
+}
+
+/**
+ * Response for a refused rate-limit check on a Groq route: 503 when the limiter itself was
+ * unavailable (fail-closed), otherwise 429 with Retry-After.
+ */
+export function aiLimitResponse(limit: RateLimitResult): NextResponse {
+  return limit.unavailable ? aiUnavailable() : aiRateLimited(limit.retryAfter);
 }
 
 /** 429 for the AI routes. Friendly message, whole-unit wait time, Retry-After in seconds. */
