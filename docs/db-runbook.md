@@ -8,9 +8,15 @@ Migrations in `prisma/migrations`, in order:
 1. `20260401140940`
 2. `20260401152149_y`
 3. `20261130120000_add_lend_borrow` (adds the `LendBorrowTransaction` table and `LendBorrowType` enum)
+4. `20261130130000_auth_hardening` (adds `User.tokenVersion` and the `RateLimit` table with its index)
 
-Migration 3 is idempotent (`IF NOT EXISTS`, guarded enum), so it is safe if the
-live DB already has the table from an earlier `db push`.
+Migrations 3 and 4 are idempotent (`IF NOT EXISTS`, guarded enum), so they are safe if the
+live DB already has these objects from an earlier `db push`. Migration 4 only adds a column
+with a constant default and a new table: no table rewrite, no long lock.
+
+Until migration 4 runs, the app keeps working: session checks treat `tokenVersion` as 0
+(logout then cannot revoke other sessions) and rate limiting fails open (a server log line
+`[rate-limit] failing open` appears). Run it soon after the deploy to get both protections.
 
 ## Step 0. Back up first
 
@@ -44,7 +50,7 @@ database, STOP and fix `DATABASE_URL` before going further.
 Then act on what it says:
 
 - "Database schema is up to date!" / nothing pending: you are done.
-- Only `20261130120000_add_lend_borrow` pending: go to Step 3a.
+- Only `20261130120000_add_lend_borrow` and/or `20261130130000_auth_hardening` pending: go to Step 3a.
 - No `_prisma_migrations` table, or `20260401140940` / `20260401152149_y`
   reported as not applied: the DB was probably built with `db push`. Go to Step 3b.
 - A migration is reported as **failed**: STOP and ask the developer.
@@ -70,7 +76,8 @@ npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prism
 ```
 
 - Output is empty ("This is an empty migration.", exit code 0), or it contains
-  only statements about `LendBorrowTransaction` / `LendBorrowType`: the DB
+  only statements about `LendBorrowTransaction` / `LendBorrowType`, the `RateLimit`
+  table, or the `User.tokenVersion` column: the DB
   matches migrations 1 and 2. Continue below.
 - Output contains anything else (other tables, columns, indexes, enums): drift
   found. STOP and ask the developer. Do not run `resolve` or `deploy`.

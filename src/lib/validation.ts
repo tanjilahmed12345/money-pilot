@@ -334,3 +334,44 @@ export const spendingSummarySchema = z.strictObject({
   currency: z.enum(CURRENCIES),
   period: text(100),
 });
+
+// ─── Auth ──────────────────────────────────────────────────
+
+export const AUTH_LIMITS = {
+  passwordMin: 8,
+  passwordMax: 128,
+  emailMax: 254,
+  /** Login only needs a sane bound: older accounts may have shorter passwords than the new minimum. */
+  loginPasswordMax: 1024,
+} as const;
+
+/** Trimmed, lowercased, valid address of at most 254 characters. */
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(AUTH_LIMITS.emailMax)
+  .pipe(z.email());
+
+/** New passwords (register, reset): 8-128 characters. Not trimmed: spaces are legitimate. */
+export const newPasswordSchema = z
+  .string()
+  .min(AUTH_LIMITS.passwordMin, `Password must be at least ${AUTH_LIMITS.passwordMin} characters`)
+  .max(AUTH_LIMITS.passwordMax, `Password must be at most ${AUTH_LIMITS.passwordMax} characters`);
+
+export const loginSchema = z.strictObject({
+  email: emailSchema,
+  password: z.string().min(1).max(AUTH_LIMITS.loginPasswordMax),
+});
+
+export const registerSchema = z.strictObject({
+  name: text(LIMITS.name),
+  email: emailSchema,
+  password: newPasswordSchema,
+});
+
+/** Not wired to a route while password reset is disabled (T13, routes return 410). Kept so the rules are fixed when it returns. */
+export const resetPasswordSchema = z.strictObject({
+  token: z.string().min(1).max(256),
+  password: newPasswordSchema,
+});

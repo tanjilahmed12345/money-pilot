@@ -1,51 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/prisma";
+import { NextResponse } from "next/server";
 
-export async function POST(req: NextRequest) {
-  try {
-    const { token, password } = await req.json();
-
-    if (!token || !password) {
-      return NextResponse.json(
-        { error: "Token and new password are required" },
-        { status: 400 }
-      );
-    }
-
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: "Password must be at least 6 characters" },
-        { status: 400 }
-      );
-    }
-
-    const resetToken = await prisma.passwordResetToken.findUnique({
-      where: { token },
-    });
-
-    if (!resetToken || resetToken.expiresAt < new Date()) {
-      return NextResponse.json(
-        { error: "Invalid or expired reset token" },
-        { status: 400 }
-      );
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    await prisma.user.update({
-      where: { email: resetToken.email },
-      data: { password: hashedPassword },
-    });
-
-    await prisma.passwordResetToken.delete({ where: { id: resetToken.id } });
-
-    return NextResponse.json({ message: "Password has been reset successfully" });
-  } catch (error) {
-    console.error("Reset password error:", error);
-    return NextResponse.json(
-      { error: "Something went wrong" },
-      { status: 500 }
-    );
-  }
+// T13: password reset is disabled until an email provider exists. Existing PasswordResetToken
+// rows are ignored and can no longer be redeemed (the old route accepted any unexpired token).
+export async function POST() {
+  return NextResponse.json(
+    { error: "Password reset is not available." },
+    { status: 410 }
+  );
 }

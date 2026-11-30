@@ -5,6 +5,15 @@ const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
   throw new Error("JWT_SECRET environment variable is not set");
 }
+// A short secret weakens HS256. We warn instead of throwing so a weak production secret
+// cannot take the site down; the owner should rotate it to 32+ characters.
+// Never log the secret or its length.
+const MIN_SECRET_LENGTH = 32;
+if (jwtSecret.length < MIN_SECRET_LENGTH) {
+  console.warn(
+    "[auth] JWT_SECRET is shorter than the recommended minimum of 32 characters. Rotate it to a longer random value."
+  );
+}
 const secret = new TextEncoder().encode(jwtSecret);
 
 const TOKEN_NAME = "mp-auth-token";
@@ -14,6 +23,8 @@ export interface JWTPayload {
   userId: string;
   email: string;
   name: string;
+  /** Session version; must equal User.tokenVersion. Tokens issued before T12 have none (= 0). */
+  tv?: number;
 }
 
 export async function createToken(payload: JWTPayload): Promise<string> {
@@ -26,7 +37,9 @@ export async function createToken(payload: JWTPayload): Promise<string> {
 
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secret);
+    // Pin the algorithm so a token cannot pick its own (e.g. "none" or another HMAC size).
+    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    if (typeof payload.userId !== "string" || !payload.userId) return null;
     return payload as unknown as JWTPayload;
   } catch {
     return null;
