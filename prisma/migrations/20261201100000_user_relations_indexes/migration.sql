@@ -13,6 +13,9 @@
 -- Locks: ADD CONSTRAINT ... NOT VALID takes a short SHARE ROW EXCLUSIVE lock on the table and on
 -- "User" and does not scan. VALIDATE CONSTRAINT scans under SHARE UPDATE EXCLUSIVE (reads and
 -- writes continue). CREATE INDEX blocks writes to that table for the build; the tables are small.
+-- All of this runs in one transaction, so every lock is held until it commits: reads of
+-- "Transaction", "Category" and "LendBorrowTransaction" pause for the (sub-second) duration.
+-- Run it at a quiet time. If it times out on a lock, it rolls back cleanly; just run it again.
 --
 -- Rollback (nothing here is needed to read the data; only do this if told to):
 --   ALTER TABLE "<Table>" DROP CONSTRAINT "<Table>_userId_fkey";   -- for each of the 12 tables
@@ -29,6 +32,9 @@
 -- CreateIndex
 -- The app's only per-user list queries are WHERE "userId" = $1 ORDER BY "date" DESC
 -- (/api/data), so (userId, date) serves them; its leading column also covers plain userId lookups.
+-- Fail fast instead of queueing behind a long-running transaction (and blocking others behind us).
+SET LOCAL lock_timeout = '5s';
+
 CREATE INDEX IF NOT EXISTS "Transaction_userId_date_idx" ON "Transaction"("userId", "date");
 
 -- CreateIndex

@@ -63,6 +63,26 @@ List any constraint left `NOT VALID` (read-only; expected: no rows):
 SELECT conrelid::regclass AS "table", conname FROM pg_constraint WHERE contype = 'f' AND NOT convalidated;
 ```
 
+Run these with `psql "$DATABASE_URL"` (or your provider's SQL console).
+
+To look at a table's orphans before deciding (read-only; replace `Transaction` with the table
+named in the counts):
+
+```
+SELECT * FROM "Transaction" x WHERE NOT EXISTS (SELECT 1 FROM "User" u WHERE u."id" = x."userId") LIMIT 20;
+```
+
+To delete them (only after the Step 0 backup), then validate that table's constraint:
+
+```
+DELETE FROM "Transaction" x WHERE NOT EXISTS (SELECT 1 FROM "User" u WHERE u."id" = x."userId");
+ALTER TABLE "Transaction" VALIDATE CONSTRAINT "Transaction_userId_fkey";
+```
+
+Migration 6 holds its locks until it commits, so reads of Transaction, Category and
+LendBorrowTransaction pause briefly while it runs. Run it at a quiet time. It gives up after
+5 seconds if another session holds a lock; it then rolls back cleanly, so just run it again.
+
 All counts 0 and no rows from the second query: nothing to do. Otherwise the owner decides,
 per table, whether the orphans are junk (delete them after a backup) or belong to a user that
 was removed by hand. Orphans are harmless to the app (every query is scoped by the session's
