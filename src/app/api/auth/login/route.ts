@@ -2,38 +2,69 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createToken, getTokenCookieOptions } from "@/lib/auth";
+import { getTokenVersion } from "@/lib/auth-api";
+import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { loginSchema } from "@/lib/validation";
+import {
+  getClientIp,
+  rateLimit,
+  rateLimitKey,
+  tooManyRequests,
+} from "@/lib/rate-limit";
+
+const WINDOW_MS = 15 * 60 * 1000;
+const PER_IP_EMAIL_LIMIT = 5;
+const PER_IP_LIMIT = 30;
+
+// Cost-12 bcrypt hash of a random string nobody knows. Compared against when the email is
+// unknown so both paths spend the same time (no user enumeration through timing).
+const DUMMY_HASH = "$2b$12$uyTNscccfAUYwsIqh1NBKuWzBATlE3RYAgq74NMdFCGgY6zBzHw7K";
+
+const INVALID = () =>
+  NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, password } = await req.json();
+    const ip = getClientIp(req);
 
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: "Email and password are required" },
-        { status: 400 }
-      );
-    }
+    // Per-IP cap first: cheap, and applies even to junk bodies.
+    const ipLimit = await rateLimit(
+      rateLimitKey("login:ip", ip),
+      PER_IP_LIMIT,
+      WINDOW_MS
+    );
+    if (!ipLimit.ok) return tooManyRequests(ipLimit.retryAfter);
 
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return NextResponse.json(
-        { error: "Invalid email or password" },
-        { status: 401 }
-      );
-    }
+    const [body, bad] = await parseJson(req, loginSchema);
+    if (bad) return bad;
 
-    const valid = await bcrypt.compare(password, user.password);
-    if (!valid) {
-      return NextResponse.json(
-        { error: "Invalid email or password" },
-        { status: 401 }
-      );
-    }
+    const pairLimit = await rateLimit(
+      rateLimitKey("login:ip-email", ip, body.email),
+      PER_IP_EMAIL_LIMIT,
+      WINDOW_MS
+    );
+    if (!pairLimit.ok) return tooManyRequests(pairLimit.retryAfter);
 
+    // Case-insensitive so accounts stored with a mixed-case email (before normalisation) still log in.
+    // Explicit select: tokenVersion is read separately so login survives a missing column.
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: body.email, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, email: true, password: true },
+    });
+
+    const valid = await bcrypt.compare(
+      body.password,
+      user ? user.password : DUMMY_HASH
+    );
+    if (!user || !valid) return INVALID();
+
+    const tv = (await getTokenVersion(user.id)) ?? 0;
     const token = await createToken({
       userId: user.id,
       email: user.email,
       name: user.name,
+      tv,
     });
 
     const response = NextResponse.json({
@@ -43,10 +74,6 @@ export async function POST(req: NextRequest) {
     response.cookies.set(getTokenCookieOptions(token));
     return response;
   } catch (error) {
-    console.error("Login error:", error);
-    return NextResponse.json(
-      { error: "Something went wrong" },
-      { status: 500 }
-    );
+    return handlePrismaError(error, "POST /api/auth/login");
   }
 }

@@ -1,0 +1,113 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { prisma } from "./prisma";
+
+export interface RateLimitResult {
+  ok: boolean;
+  /** Seconds until the window resets (0 when ok). */
+  retryAfter: number;
+}
+
+/** Probability that a call also prunes long-expired rows, to keep the table small. */
+const CLEANUP_PROBABILITY = 0.01;
+
+interface Row {
+  count: number;
+  retryAfter: number;
+}
+
+/**
+ * Fixed-window rate limiter backed by Postgres (serverless memory is per instance).
+ *
+ * One atomic upsert increments the counter, or restarts the window when it has expired.
+ * It uses $queryRaw with RETURNING (not $executeRaw) because the new count is needed and
+ * $executeRaw only returns an affected-row number. The DB clock is used so instances
+ * cannot disagree about time.
+ *
+ * Fails OPEN: if the RateLimit table is missing (P2021 / migration not run) or the DB errors,
+ * the request is allowed and the problem is logged. Login keeps working either way.
+ */
+export async function rateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  try {
+    const windowSecs = windowMs / 1000;
+    const rows = await prisma.$queryRaw<Row[]>`
+      INSERT INTO "RateLimit" ("key", "count", "resetAt")
+      VALUES (
+        ${key},
+        1,
+        (now() AT TIME ZONE 'UTC') + make_interval(secs => ${windowSecs}::double precision)
+      )
+      ON CONFLICT ("key") DO UPDATE SET
+        "count" = CASE
+          WHEN "RateLimit"."resetAt" <= (now() AT TIME ZONE 'UTC') THEN 1
+          ELSE "RateLimit"."count" + 1
+        END,
+        "resetAt" = CASE
+          WHEN "RateLimit"."resetAt" <= (now() AT TIME ZONE 'UTC')
+            THEN (now() AT TIME ZONE 'UTC') + make_interval(secs => ${windowSecs}::double precision)
+          ELSE "RateLimit"."resetAt"
+        END
+      RETURNING
+        "count"::int AS "count",
+        GREATEST(EXTRACT(EPOCH FROM ("resetAt" - (now() AT TIME ZONE 'UTC'))), 0)::float8 AS "retryAfter"
+    `;
+
+    const row = rows[0];
+    if (!row) throw new Error("rate limit upsert returned no row");
+
+    if (Math.random() < CLEANUP_PROBABILITY) {
+      try {
+        await prisma.$executeRaw`
+          DELETE FROM "RateLimit" WHERE "resetAt" < (now() AT TIME ZONE 'UTC') - interval '1 day'
+        `;
+      } catch {
+        // Best-effort housekeeping; never affects the verdict.
+      }
+    }
+
+    if (Number(row.count) > limit) {
+      return { ok: false, retryAfter: Math.max(1, Math.ceil(Number(row.retryAfter))) };
+    }
+    return { ok: true, retryAfter: 0 };
+  } catch (err) {
+    // Log only the error name and code: Prisma messages can embed query parameters.
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code: unknown }).code)
+        : undefined;
+    console.error("[rate-limit] failing open", {
+      name: err instanceof Error ? err.name : typeof err,
+      code,
+    });
+    return { ok: true, retryAfter: 0 };
+  }
+}
+
+/** Client IP: first x-forwarded-for entry (set by Vercel), else x-real-ip, else "unknown". */
+export function getClientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded;
+  const real = req.headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  return "unknown";
+}
+
+/** Hash identifiers (IP, email) so no personal data is stored in the RateLimit table. */
+export function rateLimitKey(...parts: string[]): string {
+  return createHash("sha256").update(parts.join("|")).digest("hex");
+}
+
+/** 429 response with Retry-After. Generic message; no detail about which limit tripped. */
+export function tooManyRequests(retryAfter: number): NextResponse {
+  const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+  return NextResponse.json(
+    {
+      error: `Too many attempts. Please try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+    },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  );
+}

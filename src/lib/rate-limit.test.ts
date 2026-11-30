@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  prisma: { $queryRaw: vi.fn(), $executeRaw: vi.fn() },
+}));
+vi.mock("./prisma", () => ({ prisma: mocks.prisma }));
+
+import { getClientIp, rateLimit, rateLimitKey, tooManyRequests } from "./rate-limit";
+
+const WINDOW = 15 * 60 * 1000;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Never trigger the 1% housekeeping unless a test asks for it.
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("rateLimit", () => {
+  it("allows requests up to and including the limit", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([{ count: 5, retryAfter: 600 }]);
+    expect(await rateLimit("k", 5, WINDOW)).toEqual({ ok: true, retryAfter: 0 });
+  });
+
+  it("blocks above the limit and reports retryAfter in whole seconds (rounded up)", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([{ count: 6, retryAfter: 599.2 }]);
+    expect(await rateLimit("k", 5, WINDOW)).toEqual({ ok: false, retryAfter: 600 });
+  });
+
+  it("never reports a retryAfter below 1 second when blocked", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([{ count: 99, retryAfter: 0 }]);
+    expect((await rateLimit("k", 5, WINDOW)).retryAfter).toBe(1);
+  });
+
+  it("uses a single atomic upsert with the key and the window in seconds as parameters", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([{ count: 1, retryAfter: 900 }]);
+    await rateLimit("the-key", 5, WINDOW);
+    expect(mocks.prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = mocks.prisma.$queryRaw.mock.calls[0] as [string[], ...unknown[]];
+    const sql = strings.join("?");
+    expect(sql).toContain('INSERT INTO "RateLimit"');
+    expect(sql).toContain('ON CONFLICT ("key") DO UPDATE');
+    expect(sql).toContain("RETURNING");
+    // Values are bound parameters, never interpolated into the SQL text.
+    expect(sql).not.toContain("the-key");
+    expect(values).toContain("the-key");
+    expect(values).toContain(900);
+  });
+
+  it("fails open and logs when the RateLimit table is missing (P2021)", async () => {
+    mocks.prisma.$queryRaw.mockRejectedValue(Object.assign(new Error("table does not exist"), { code: "P2021" }));
+    expect(await rateLimit("k", 1, WINDOW)).toEqual({ ok: true, retryAfter: 0 });
+    expect(console.error).toHaveBeenCalledWith(
+      "[rate-limit] failing open",
+      expect.objectContaining({ code: "P2021" })
+    );
+  });
+
+  it("fails open on any other database error without logging the error message", async () => {
+    mocks.prisma.$queryRaw.mockRejectedValue(new Error("connection refused for user=secret"));
+    expect(await rateLimit("k", 1, WINDOW)).toEqual({ ok: true, retryAfter: 0 });
+    const logged = JSON.stringify((console.error as unknown as { mock: { calls: unknown[] } }).mock.calls);
+    expect(logged).not.toContain("secret");
+  });
+
+  it("fails open when the upsert returns no row", async () => {
+    mocks.prisma.$queryRaw.mockResolvedValue([]);
+    expect((await rateLimit("k", 1, WINDOW)).ok).toBe(true);
+  });
+
+  it("prunes old rows occasionally and ignores a failing prune", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mocks.prisma.$queryRaw.mockResolvedValue([{ count: 6, retryAfter: 10 }]);
+    mocks.prisma.$executeRaw.mockRejectedValue(new Error("boom"));
+    const res = await rateLimit("k", 5, WINDOW);
+    expect(mocks.prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(res.ok).toBe(false);
+  });
+});
+
+describe("getClientIp", () => {
+  const req = (h: Record<string, string>) => new Request("http://x", { headers: h });
+
+  it("takes the first x-forwarded-for entry", () => {
+    expect(getClientIp(req({ "x-forwarded-for": " 1.2.3.4 , 10.0.0.1" }))).toBe("1.2.3.4");
+  });
+  it("falls back to x-real-ip, then 'unknown'", () => {
+    expect(getClientIp(req({ "x-real-ip": "5.6.7.8" }))).toBe("5.6.7.8");
+    expect(getClientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("rateLimitKey / tooManyRequests", () => {
+  it("hashes identifiers so no IP or email is stored", () => {
+    const key = rateLimitKey("login:ip-email", "1.2.3.4", "a@b.com");
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(key).not.toContain("a@b.com");
+    expect(rateLimitKey("a", "b")).not.toBe(rateLimitKey("ab"));
+  });
+
+  it("returns 429 with a Retry-After header", async () => {
+    const res = tooManyRequests(125);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("125");
+    expect((await res.json()).error).toMatch(/3 minutes/);
+  });
+});

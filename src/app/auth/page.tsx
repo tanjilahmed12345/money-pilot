@@ -3,14 +3,13 @@
 import { useState, useEffect, FormEvent } from "react";
 import { Logo } from "@/components/ui/Logo";
 
-type AuthTab = "login" | "register" | "forgot";
+type AuthTab = "login" | "register";
 
 export default function AuthPage() {
   const [tab, setTab] = useState<AuthTab>("login");
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   // Form fields
   const [name, setName] = useState("");
@@ -26,7 +25,6 @@ export default function AuthPage() {
   function switchTab(newTab: AuthTab) {
     setTab(newTab);
     setError("");
-    setSuccess("");
     setName("");
     setEmail("");
     setPassword("");
@@ -94,33 +92,6 @@ export default function AuthPage() {
     }
   }
 
-  async function handleForgotPassword(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Request failed");
-        return;
-      }
-
-      setSuccess(data.message);
-    } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--background)] relative overflow-hidden">
       {/* Animated background */}
@@ -180,7 +151,6 @@ export default function AuthPage() {
             >
               {tab === "login" && "Welcome back! Sign in to your account"}
               {tab === "register" && "Create your account to get started"}
-              {tab === "forgot" && "Enter your email to reset your password"}
             </p>
           </div>
 
@@ -208,16 +178,11 @@ export default function AuthPage() {
             </button>
           </div>
 
-          {/* Error / Success messages */}
+          {/* Error message */}
           {error && (
             <div className="mb-4 p-3 rounded-lg bg-[var(--destructive)]/10 border border-[var(--destructive)]/20 text-[var(--destructive)] text-sm animate-[shake_0.5s_ease-in-out]">
               <span className="mr-2">!</span>
               {error}
-            </div>
-          )}
-          {success && (
-            <div className="mb-4 p-3 rounded-lg bg-[var(--success)]/10 border border-[var(--success)]/20 text-[var(--success)] text-sm">
-              {success}
             </div>
           )}
 
@@ -326,16 +291,6 @@ export default function AuthPage() {
                     )}
                   </button>
                 </div>
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => switchTab("forgot")}
-                  className="text-sm text-[var(--primary)] hover:underline"
-                >
-                  Forgot password?
-                </button>
               </div>
 
               <button
@@ -462,9 +417,10 @@ export default function AuthPage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 characters"
                     required
-                    minLength={6}
+                    minLength={8}
+                    maxLength={128}
                     className="auth-input w-full pl-11 pr-12 py-3 rounded-xl text-sm"
                   />
                   <button
@@ -534,7 +490,8 @@ export default function AuthPage() {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat your password"
                     required
-                    minLength={6}
+                    minLength={8}
+                    maxLength={128}
                     className="auth-input w-full pl-11 pr-4 py-3 rounded-xl text-sm"
                   />
                 </div>
@@ -571,87 +528,6 @@ export default function AuthPage() {
                 ) : (
                   "Create Account"
                 )}
-              </button>
-            </form>
-          </div>
-
-          {/* Forgot password form */}
-          <div
-            className={`transition-all duration-400 ease-out ${
-              tab === "forgot"
-                ? "block animate-[fadeSlideIn_0.4s_ease-out]"
-                : "hidden"
-            }`}
-          >
-            <form onSubmit={handleForgotPassword} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--foreground)]">
-                  Email Address
-                </label>
-                <div className="relative">
-                  <svg
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--muted-foreground)]"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75"
-                    />
-                  </svg>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    required
-                    className="auth-input w-full pl-11 pr-4 py-3 rounded-xl text-sm"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="auth-btn w-full py-3 rounded-xl text-white font-medium text-sm transition-all duration-300 disabled:opacity-60"
-              >
-                {loading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg
-                      className="animate-spin w-4 h-4"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
-                    </svg>
-                    Sending...
-                  </span>
-                ) : (
-                  "Send Reset Link"
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => switchTab("login")}
-                className="w-full text-center text-sm text-[var(--primary)] hover:underline"
-              >
-                Back to Sign In
               </button>
             </form>
           </div>
