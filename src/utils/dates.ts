@@ -80,7 +80,10 @@ const MONTH_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 /** True for a well-formed "YYYY-MM" month key (month 01-12). */
 export function isMonthKey(s: string): boolean {
-  return MONTH_KEY.test(s);
+  if (!MONTH_KEY.test(s)) return false;
+  // Same year range the API accepts for dates; avoids Date's 0-99 -> 19xx remapping.
+  const year = Number(s.slice(0, 4));
+  return year >= 1900 && year <= 2100;
 }
 
 /**
@@ -89,7 +92,7 @@ export function isMonthKey(s: string): boolean {
  */
 export function shiftMonthKey(key: string, n: number): string {
   const m = MONTH_KEY.exec(key);
-  if (!m) return key;
+  if (!m || !isMonthKey(key)) return key;
   return addMonthsToKey(new Date(Number(m[1]), Number(m[2]) - 1, 1), n);
 }
 
