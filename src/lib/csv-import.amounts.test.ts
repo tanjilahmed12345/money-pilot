@@ -35,7 +35,7 @@ describe("parseSignedAmount: Indian (en-IN) grouping", () => {
     expect(parseSignedAmount("12,34,567")).toBe(1234567);
     expect(parseSignedAmount("৳1,23,456.50")).toBe(123456.5);
     expect(parseSignedAmount("1,23,45,678")).toBe(12345678);
-    expect(parseSignedAmount("123,45,678")).toBe(12345678); // first group up to 3 digits
+    expect(parseSignedAmount("123,45,678")).toBeNaN(); // en-IN leads with 1-2 digits
     expect(parseSignedAmount("12,34,567.891")).toBe(1234567.891);
   });
 

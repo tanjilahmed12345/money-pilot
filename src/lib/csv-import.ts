@@ -140,7 +140,7 @@ export function parseDate(raw: string, order: DateOrder = DEFAULT_DATE_ORDER): s
 
 const SCIENTIFIC = /\d\s*e\s*[+-]?\s*\d/i;
 const US_GROUPED = /^\d{1,3}(,\d{3})*(\.\d+)?$/; // 1,234.50  1,234,567  1.234  12
-const IN_GROUPED = /^\d{1,3}(,\d{2})+,\d{3}(\.\d+)?$/; // 1,23,456.50  12,34,567 (en-IN lakh/crore)
+const IN_GROUPED = /^\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/; // 1,23,456.50  12,34,567 (en-IN lakh/crore)
 const EU_GROUPED = /^\d{1,3}(\.\d{3})*,\d{1,2}$/; // 1.234,50  12,5
 const EU_THOUSANDS_ONLY = /^\d{1,3}(\.\d{3}){2,}$/; // 1.234.567
 const PLAIN = /^(\d+\.?\d*|\.\d+)$/; // 1234  1234.5  12.  .5

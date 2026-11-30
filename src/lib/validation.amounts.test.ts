@@ -123,3 +123,11 @@ describe("money amounts are rounded to 2 decimals by the API schemas", () => {
     expect(r[0].amount).toBe(3.46);
   });
 });
+
+import { savingsGoalAdjustSchema as adjustSchemaT37 } from "./validation";
+describe("adjust delta rounding to zero", () => {
+  it("rounds ±0.004 to exactly +0", () => {
+    expect(Object.is(adjustSchemaT37.parse({ delta: -0.004 }).delta, 0)).toBe(true);
+    expect(Object.is(adjustSchemaT37.parse({ delta: 0.004 }).delta, 0)).toBe(true);
+  });
+});
