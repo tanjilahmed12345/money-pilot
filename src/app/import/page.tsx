@@ -214,7 +214,9 @@ export default function ImportPage() {
                   {rows.map((row) => {
                     const cat = catMap[row.categoryId];
                     const invalid = row.errors.length > 0;
-                    const inputCls = "w-full rounded border border-[var(--destructive)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]";
+                    // Rows that arrived with errors keep their edit inputs mounted even after they
+                    // become valid (row.needsFix never clears), so focus and typing survive.
+                    const inputCls = `w-full rounded border ${invalid ? "border-[var(--destructive)]" : "border-[var(--input)]"} bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]`;
                     return (
                       <Fragment key={row.id}>
                       <tr
@@ -232,7 +234,7 @@ export default function ImportPage() {
                           />
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap text-[var(--card-foreground)]">
-                          {invalid ? (
+                          {row.needsFix ? (
                             <input
                               type="text"
                               aria-label="Date (YYYY-MM-DD)"
@@ -244,7 +246,7 @@ export default function ImportPage() {
                           ) : formatDate(row.date)}
                         </td>
                         <td className="px-3 py-2 text-[var(--card-foreground)] max-w-[200px] truncate" title={row.description}>
-                          {invalid ? (
+                          {row.needsFix ? (
                             <input
                               type="text"
                               aria-label="Description"
@@ -257,7 +259,7 @@ export default function ImportPage() {
                         <td className="px-3 py-2 text-right tabular-nums font-semibold whitespace-nowrap"
                           style={{ color: row.type === "transfer" ? "var(--primary)" : row.type === "income" ? "var(--success)" : "var(--destructive)" }}
                         >
-                          {invalid ? (
+                          {row.needsFix ? (
                             <input
                               type="text"
                               inputMode="decimal"

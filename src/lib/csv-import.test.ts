@@ -24,6 +24,8 @@ import {
   stripExportGuard,
   validateCsvRow,
   updateCsvRow,
+  parseAmount,
+  parseSignedAmount,
 } from "./csv-import";
 import { transactionCreateSchema } from "./validation";
 import { transactionsToCSV } from "@/utils";
@@ -317,7 +319,7 @@ describe("parseCsv per-row errors", () => {
   it("does not auto-select a fixed row that is a duplicate", () => {
     const row = {
       id: "r", date: "2025-02-30", description: "Dup", rawAmount: "5", amount: 5, type: "expense" as const,
-      categoryId: "c", isDuplicate: true, selected: false, errors: ["x"],
+      categoryId: "c", isDuplicate: true, selected: false, errors: ["x"], needsFix: true,
     };
     expect(updateCsvRow(row, { date: "2025-02-28" }).selected).toBe(false);
   });
@@ -420,6 +422,214 @@ describe("round trip: transactionsToCSV -> parseCsv -> csvRowsToTransactions", (
 
   it("the re-imported rows pass the server's schema", async () => {
     const rows = await parseCsv(file(transactionsToCSV(exported)), categories, []);
+    for (const t of csvRowsToTransactions(rows)) {
+      expect(transactionCreateSchema.safeParse({ ...t, id: crypto.randomUUID() }).success).toBe(true);
+    }
+  });
+});
+
+describe("needsFix keeps the edit inputs mounted while the user types", () => {
+  const bad = "Date,Description,Amount\n2025-03-01,Tea,abc\n2025-03-02,Rice,-5\n";
+
+  it("is set at parse time only for rows that arrived with errors", async () => {
+    const rows = await parseCsv(file(bad), [] as Category[], []);
+    expect(rows.map((r) => r.needsFix)).toEqual([true, false]);
+  });
+
+  it("is never cleared by edits: typing 1200 one key at a time never unmounts the input", async () => {
+    const rows = await parseCsv(file(bad), [] as Category[], []);
+    let row = rows[0];
+    const seen: { raw: string; valid: boolean; needsFix: boolean }[] = [];
+    for (const raw of ["1", "12", "120", "1200"]) {
+      row = updateCsvRow(row, { rawAmount: raw });
+      seen.push({ raw: row.rawAmount, valid: row.errors.length === 0, needsFix: row.needsFix });
+    }
+    // Valid from the first keystroke, yet the inputs stay (needsFix) and the text is what was typed.
+    expect(seen.every((s) => s.valid && s.needsFix)).toBe(true);
+    expect(row.rawAmount).toBe("1200");
+    expect(row.amount).toBe(1200);
+    // Deleting back to an invalid value keeps it too, and deselects the row.
+    row = updateCsvRow(row, { rawAmount: "" });
+    expect(row.needsFix).toBe(true);
+    expect(row.errors.length).toBeGreaterThan(0);
+    expect(row.selected).toBe(false);
+  });
+
+  it("is false for a row that was valid, so valid rows keep their read-only display", async () => {
+    const rows = await parseCsv(file(bad), [] as Category[], []);
+    const edited = updateCsvRow(rows[1], { type: "income", categoryId: "x" });
+    expect(edited.needsFix).toBe(false);
+  });
+});
+
+describe("parseAmount", () => {
+  it("rejects scientific notation instead of stripping the e (1e3 was 13)", () => {
+    for (const v of ["1e3", "1E3", "2.5e2", "1e-3", "1e+3", "5 e 2", "$1e3"]) {
+      expect(parseAmount(v), v).toBeNaN();
+    }
+  });
+
+  it("does not confuse words that contain an e with scientific notation", () => {
+    expect(parseAmount("Tk 1,200 (est)")).toBe(1200);
+    expect(parseAmount("1200 BDT")).toBe(1200);
+  });
+
+  it("reads European amounts: dot thousands, trailing comma with 1-2 digits", () => {
+    expect(parseAmount("1.234,50")).toBe(1234.5);
+    expect(parseAmount("12.345.678,9")).toBe(12345678.9);
+    expect(parseAmount("12,50")).toBe(12.5);
+    expect(parseAmount("0,5")).toBe(0.5);
+    expect(parseAmount("1234,50")).toBe(1234.5);
+    expect(parseAmount("-1.234,50")).toBe(1234.5);
+    expect(parseSignedAmount("-1.234,50")).toBe(-1234.5);
+    expect(parseAmount("1.234.567")).toBe(1234567);
+    expect(parseAmount("€ 1.234,50")).toBe(1234.5);
+  });
+
+  it("keeps US and plain amounts as before", () => {
+    expect(parseAmount("1,234.50")).toBe(1234.5);
+    expect(parseAmount("1,234")).toBe(1234);
+    expect(parseAmount("1,234,567")).toBe(1234567);
+    expect(parseAmount("1234.5")).toBe(1234.5);
+    expect(parseAmount("1234")).toBe(1234);
+    expect(parseAmount(".5")).toBe(0.5);
+    expect(parseAmount("(500.00)")).toBe(500);
+    expect(parseAmount("৳1,200")).toBe(1200);
+    expect(parseSignedAmount("-4.50")).toBe(-4.5);
+  });
+
+  it("makes everything ambiguous or malformed an error, never a wrong number", () => {
+    for (const v of ["1,50.00", "1.2,3.4", "1,2345", "12,345,67", "1,234,5", "1.234,567", "--5", "5-", "1-2", "1..2", "1.2.3", ",5", "1,", "abc", "", "-", "."]) {
+      expect(parseAmount(v), v).toBeNaN();
+    }
+  });
+});
+
+describe("amount column selection", () => {
+  it("never picks a header containing 'date' (Value Date)", async () => {
+    const rows = await parseCsv(
+      file("Value Date,Date,Description,Amount\n2025-03-02,2025-03-01,Tea,-5\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].amount).toBe(5);
+    expect(rows[0].date).toBe("2025-03-01");
+  });
+
+  it("prefers the explicit Amount column even when a Value column comes first", async () => {
+    const rows = await parseCsv(file("Value,Date,Description,Amount\n999,2025-03-01,Tea,-5\n"), [] as Category[], []);
+    expect(rows[0].amount).toBe(5);
+  });
+
+  it("a header containing 'date' is not an amount even when it is the only candidate", async () => {
+    const rows = await parseCsv(file("Date,Description,Value Date\n2025-03-01,Tea,2025-03-02\n"), [] as Category[], []);
+    expect(rows[0].errors.length).toBeGreaterThan(0);
+    expect(csvRowsToTransactions(rows)).toEqual([]);
+  });
+
+  it("with Value Date and Date, the plain Date column is the transaction date", async () => {
+    const rows = await parseCsv(
+      file("Value Date,Narration,Debit,Date\n2025-03-09,Tea,5,2025-03-01\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows[0].date).toBe("2025-03-01");
+  });
+
+  it("an 'Amount (BDT)' style header still matches", async () => {
+    const rows = await parseCsv(file("Date,Description,Amount (BDT)\n2025-03-01,Tea,-5\n"), [] as Category[], []);
+    expect(rows[0].amount).toBe(5);
+  });
+
+  it("scientific notation and ambiguous amounts in a file become error rows", async () => {
+    const rows = await parseCsv(
+      file('Date,Description,Amount\n2025-03-01,a,1e3\n2025-03-01,b,"1,50.00"\n2025-03-01,c,"1.234,50"\n'),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => r.errors.length > 0)).toEqual([true, true, false]);
+    expect(rows[2].amount).toBe(1234.5);
+  });
+});
+
+describe("Debit / Credit statements", () => {
+  const statement =
+    "Date,Narration,Debit,Credit,Balance\n" +
+    "01/03/2025,Grocery,1500.00,,8500.00\n" +
+    "02/03/2025,Salary March,,50000,58500\n" +
+    '03/03/2025,Rent,"12,000.00",0.00,46500\n' +
+    "04/03/2025,Refund,0,250.50,46750.50\n" +
+    "05/03/2025,Odd,100,200,46850\n" +
+    "06/03/2025,Nothing,,,46850\n";
+
+  it("reads whichever of Debit and Credit is filled: debit is an expense, credit is income", async () => {
+    const rows = await parseCsv(file(statement), [] as Category[], []);
+    expect(rows).toHaveLength(6);
+    expect(rows.slice(0, 4).map((r) => [r.description, r.amount, r.type])).toEqual([
+      ["Grocery", 1500, "expense"],
+      ["Salary March", 50000, "income"],
+      ["Rent", 12000, "expense"],
+      ["Refund", 250.5, "income"],
+    ]);
+    expect(rows.slice(0, 4).every((r) => r.errors.length === 0)).toBe(true);
+    expect(rows.slice(0, 4).map((r) => r.date)).toEqual(["2025-03-01", "2025-03-02", "2025-03-03", "2025-03-04"]);
+  });
+
+  it("a row with both filled, or neither, is an error row and is not imported", async () => {
+    const rows = await parseCsv(file(statement), [] as Category[], []);
+    expect(rows[4].errors.some((e) => /Both Debit and Credit/.test(e))).toBe(true);
+    expect(rows[5].errors.length).toBeGreaterThan(0);
+    expect(csvRowsToTransactions(rows).map((t) => t.title)).toEqual(["Grocery", "Salary March", "Rent", "Refund"]);
+  });
+
+  it("an error row can be fixed by typing the amount (type stays unset by the file, so it can be changed)", async () => {
+    const rows = await parseCsv(file(statement), [] as Category[], []);
+    const fixed = updateCsvRow(rows[4], { rawAmount: "100", type: "expense" });
+    expect(fixed.errors).toEqual([]);
+    expect(fixed.selected).toBe(true);
+  });
+
+  it("works with Withdrawal / Deposit headers and other column orders", async () => {
+    const rows = await parseCsv(
+      file("Deposit,Withdrawal,Description,Date\n,40,Fuel,2025-03-01\n900,,Gift,2025-03-02\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => [r.amount, r.type])).toEqual([[40, "expense"], [900, "income"]]);
+  });
+
+  it("an explicit Type column still wins over Debit/Credit", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Debit,Credit,Type\n2025-03-01,Move,50,,transfer\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows[0].type).toBe("transfer");
+  });
+
+  it("a single Debit column or an Amount column next to Debit/Credit is not split", async () => {
+    const single = await parseCsv(file("Date,Description,Debit\n2025-03-01,Tea,5\n"), [] as Category[], []);
+    expect(single[0].amount).toBe(5);
+    const withAmount = await parseCsv(
+      file("Date,Description,Amount,Debit,Credit\n2025-03-01,Tea,7,99,\n"),
+      [] as Category[],
+      [],
+    );
+    expect(withAmount[0].amount).toBe(7);
+  });
+
+  it("'Debit Amount' / 'Credit Amount' headers are treated as split columns", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Debit Amount,Credit Amount\n2025-03-01,Tea,5,\n2025-03-02,Pay,,70\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => [r.amount, r.type])).toEqual([[5, "expense"], [70, "income"]]);
+  });
+
+  it("every imported statement row passes the server schema", async () => {
+    const rows = await parseCsv(file(statement), [] as Category[], []);
     for (const t of csvRowsToTransactions(rows)) {
       expect(transactionCreateSchema.safeParse({ ...t, id: crypto.randomUUID() }).success).toBe(true);
     }

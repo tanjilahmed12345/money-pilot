@@ -20,6 +20,12 @@ export interface CsvRow {
   selected: boolean;
   /** Reasons the server would reject this row. Rows with errors are never imported. */
   errors: string[];
+  /**
+   * True when the row had errors as parsed. Set once and never cleared by edits: the preview
+   * keeps the edit inputs mounted for these rows, so fixing a field does not unmount the input
+   * (losing focus and truncating what the user is typing, e.g. "1" of "1200").
+   */
+  needsFix: boolean;
 }
 
 const DEFAULT_NOTES = "Imported from CSV";
@@ -126,9 +132,34 @@ export function parseDate(raw: string, order: DateOrder = DEFAULT_DATE_ORDER): s
 
 // ─── Row validation (same rules as transactionCreateSchema on the server) ──
 
-/** Amount text to its absolute value. NaN when it holds no number. */
+const SCIENTIFIC = /\d\s*e\s*[+-]?\s*\d/i;
+const US_GROUPED = /^-?\d{1,3}(,\d{3})*(\.\d+)?$/; // 1,234.50  1,234,567  1234.5
+const EU_GROUPED = /^-?\d{1,3}(\.\d{3})*,\d{1,2}$/; // 1.234,50  12,5
+const EU_THOUSANDS_ONLY = /^-?\d{1,3}(\.\d{3}){2,}$/; // 1.234.567
+const PLAIN = /^-?(\d+\.?\d*|\.\d+)$/; // 1234  1234.5  12.  .5
+const PLAIN_COMMA_DECIMAL = /^-?\d+,\d{1,2}$/; // 1234,50
+
+/**
+ * Amount text to a signed number, or NaN when it is not clearly a number. Never guesses:
+ * - Currency symbols, letters, spaces and parentheses are ignored (so "৳1,200" and "(500.00)" work).
+ * - Scientific notation ("1e3") is rejected; stripping the "e" would turn it into 13.
+ * - "1,234.50", "1,234,567" (comma thousands) and "1.234,50", "12,50", "1.234.567" (dot thousands,
+ *   decimal comma with 1-2 digits) are understood. Any other mix, such as "1,50.00", is NaN.
+ */
+export function parseSignedAmount(raw: string): number {
+  if (SCIENTIFIC.test(raw)) return NaN;
+  const s = raw.replace(/[^0-9.,\-]/g, "");
+  if (US_GROUPED.test(s)) return parseFloat(s.replace(/,/g, ""));
+  if (EU_GROUPED.test(s)) return parseFloat(s.replace(/\./g, "").replace(",", "."));
+  if (EU_THOUSANDS_ONLY.test(s)) return parseFloat(s.replace(/\./g, ""));
+  if (PLAIN_COMMA_DECIMAL.test(s)) return parseFloat(s.replace(",", "."));
+  if (PLAIN.test(s)) return parseFloat(s);
+  return NaN;
+}
+
+/** Amount text to its absolute value. NaN when it is not clearly a number. */
 export function parseAmount(raw: string): number {
-  return Math.abs(parseFloat(raw.replace(/[^0-9.\-]/g, "")));
+  return Math.abs(parseSignedAmount(raw));
 }
 
 /** Why the server would reject this row, or an empty list. Mirrors transactionCreateSchema. */
@@ -207,15 +238,38 @@ export function parseCsv(
         const headerLower = headers.map((h) => h.trim().toLowerCase());
         const find = (match: (h: string) => boolean) => headers[headerLower.findIndex(match)];
 
+        // First header matched by the first matcher that matches anything (most specific first).
+        const pick = (...matchers: ((h: string) => boolean)[]) => {
+          for (const m of matchers) {
+            const col = find(m);
+            if (col !== undefined) return col;
+          }
+          return undefined;
+        };
+        const notDate = (h: string) => !h.includes("date");
+
         // Auto-detect column mapping
-        const dateCol = find((h) => h.includes("date")) || headers[0];
+        const dateCol =
+          pick(
+            (h) => h === "date",
+            (h) => h.includes("date") && !h.includes("value"), // "Value Date" is the last resort
+            (h) => h.includes("date")
+          ) || headers[0];
         const descCol = find((h) =>
           h.includes("description") || h.includes("merchant") || h.includes("name") || h.includes("title") ||
           h.includes("memo") || h.includes("narration") || h.includes("particular")
         ) || headers[1];
-        const amountCol = find((h) =>
-          h.includes("amount") || h.includes("debit") || h.includes("credit") || h.includes("value")
-        ) || headers[2];
+
+        // Amount: an explicit Amount column wins; else separate Debit and Credit columns (bank
+        // statements); else any single money-like column. A header with "date" is never an amount.
+        const debitCol = pick((h) => notDate(h) && /debit|withdraw/.test(h));
+        const creditCol = pick((h) => notDate(h) && /credit|deposit/.test(h));
+        const exactAmountCol = pick((h) => h === "amount");
+        const splitColumns = exactAmountCol === undefined && debitCol && creditCol && debitCol !== creditCol;
+        const amountCol =
+          exactAmountCol ??
+          pick((h) => notDate(h) && h.includes("amount"), (h) => notDate(h) && /debit|credit|withdraw|deposit|value/.test(h)) ??
+          (notDate((headers[2] ?? "").toLowerCase()) ? headers[2] : undefined);
         // Optional columns, present in our own export (ID,Title,Amount,Type,Category,Date,Notes).
         const typeCol = find((h) => h.includes("type"));
         const categoryCol = find((h) => h === "category");
@@ -238,20 +292,39 @@ export function parseCsv(
         for (const raw of rowsData) {
           const dateRaw = cell(raw, dateCol).trim();
           const description = cell(raw, descCol).trim();
-          const rawAmount = cell(raw, amountCol).trim();
+          let rawAmount = cell(raw, amountCol).trim();
+          // Debit/Credit statements: whichever of the two cells holds a value (zero counts as empty).
+          let splitType: TransactionType | undefined;
+          const extraErrors: string[] = [];
+          if (splitColumns) {
+            const debitRaw = cell(raw, debitCol).trim();
+            const creditRaw = cell(raw, creditCol).trim();
+            const filled = (v: string) => v !== "" && parseAmount(v) !== 0;
+            if (filled(debitRaw) && filled(creditRaw)) {
+              rawAmount = "";
+              extraErrors.push("Both Debit and Credit have a value; enter the amount");
+            } else if (filled(creditRaw)) {
+              rawAmount = creditRaw;
+              splitType = "income";
+            } else {
+              rawAmount = debitRaw || creditRaw; // a lone zero stays zero and is reported
+              splitType = "expense";
+            }
+          }
 
-          if (!dateRaw && !description && !rawAmount) continue;
+          if (!dateRaw && !description && !rawAmount && extraErrors.length === 0) continue;
 
           // Unrecognised dates are kept as written so the preview can show and flag them.
           const date = parseDateStrict(dateRaw, dateOrder) ?? dateRaw;
-          const signed = parseFloat(rawAmount.replace(/[^0-9.\-]/g, ""));
+          const signed = parseSignedAmount(rawAmount);
           const amount = Math.abs(signed);
 
-          // The export's Type column wins over the sign of the amount, which carries no type.
+          // The export's Type column wins over the sign of the amount, which carries no type;
+          // after that a Debit/Credit column decides, then keywords in the description.
           const typeText = cell(raw, typeCol).trim().toLowerCase();
           const type = (TRANSACTION_TYPES as readonly string[]).includes(typeText)
             ? (typeText as TransactionType)
-            : inferType(signed, description);
+            : splitType ?? inferType(signed, description);
 
           const exportedCategory = cell(raw, categoryCol).trim();
           const categoryId = categoryIds.has(exportedCategory)
@@ -261,7 +334,7 @@ export function parseCsv(
           const notes = notesCol === undefined ? undefined : cell(raw, notesCol);
           const key = `${date}|${amount}|${description.toLowerCase()}`;
           const isDuplicate = existingKeys.has(key);
-          const errors = validateCsvRow({ date, description, amount, categoryId, notes });
+          const errors = [...extraErrors, ...validateCsvRow({ date, description, amount, categoryId, notes })];
 
           rows.push({
             id: crypto.randomUUID(),
@@ -275,6 +348,7 @@ export function parseCsv(
             isDuplicate,
             selected: !isDuplicate && errors.length === 0,
             errors,
+            needsFix: errors.length > 0,
           });
         }
 
