@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen  flex items-center justify-center bg-[var(--background)] px-4 overflow-hidden">
+    <div className="relative min-h-screen flex items-center justify-center bg-[var(--background)] px-4 overflow-hidden">
       {/* Floating background coins */}
       <div className="pointer-events-none absolute inset-0">
         {["coin-1", "coin-2", "coin-3", "coin-4", "coin-5"].map((id, i) => (
@@ -108,6 +108,9 @@ export default function NotFound() {
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(20px); }
           to { opacity: 1; transform: translateY(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          [class*="animate-["] { animation: none !important; }
         }
       `}</style>
     </div>

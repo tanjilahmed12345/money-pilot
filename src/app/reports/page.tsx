@@ -4,6 +4,8 @@ import { useState, useMemo, useRef, useCallback } from "react";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import {
   formatCurrency, getTotalIncome, getTotalExpense,
   getCategoryExpenses, getTopCategories, getMonthName, getSavingsRate,
@@ -169,6 +171,19 @@ export default function ReportsPage() {
   const yearOptions = years.length > 0
     ? years.map((y) => ({ value: y, label: y }))
     : [{ value: currentYear, label: currentYear }];
+
+  if (transactions.length === 0) {
+    return (
+      <Card>
+        <EmptyState
+          icon="📄"
+          title="No reports yet"
+          description="Reports summarise your income and spending. Add a transaction to generate your first one."
+          action={{ label: "Add a transaction", href: "/transactions" }}
+        />
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/utils";
+import { getSkeletonVariant, type SkeletonVariant } from "./skeletonVariant";
 
 interface SkeletonProps {
   className?: string;
@@ -9,8 +10,9 @@ interface SkeletonProps {
 export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
+      aria-hidden="true"
       className={cn(
-        "animate-pulse rounded-lg bg-[var(--secondary)]",
+        "motion-safe:animate-pulse rounded-lg bg-[var(--secondary)]",
         className
       )}
     />
@@ -101,6 +103,96 @@ export function DashboardSkeleton() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function PageHeaderSkeleton() {
+  return (
+    <div>
+      <Skeleton className="h-7 w-36" />
+      <Skeleton className="mt-2 h-4 w-48" />
+    </div>
+  );
+}
+
+export function ListSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PageHeaderSkeleton />
+      <div className="flex flex-wrap gap-3">
+        <Skeleton className="h-10 w-full sm:w-64" />
+        <Skeleton className="h-10 w-28" />
+        <Skeleton className="h-10 w-28" />
+      </div>
+      <div className="space-y-3">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <TransactionSkeleton key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CardGridSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PageHeaderSkeleton />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="mt-4 h-7 w-24" />
+            <Skeleton className="mt-4 h-2 w-full rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ChartsPageSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PageHeaderSkeleton />
+      <StatsBarSkeleton />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <ChartSkeleton />
+        <ChartSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function GenericSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PageHeaderSkeleton />
+      <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-6">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
+const SKELETONS: Record<SkeletonVariant, () => React.ReactNode> = {
+  dashboard: () => <DashboardSkeleton />,
+  list: () => <ListSkeleton />,
+  cards: () => <CardGridSkeleton />,
+  charts: () => <ChartsPageSkeleton />,
+  generic: () => <GenericSkeleton />,
+};
+
+// Route-aware loading placeholder. The variant comes from the pathname so a hard load
+// of /transactions does not flash the dashboard layout.
+export function PageSkeleton({ pathname }: { pathname: string | null | undefined }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">Loading</span>
+      {SKELETONS[getSkeletonVariant(pathname)]()}
     </div>
   );
 }

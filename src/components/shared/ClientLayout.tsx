@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { ThemeProvider } from "./ThemeProvider";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
@@ -8,7 +9,7 @@ import { useDbHydration } from "@/hooks/useDbHydration";
 import { useEnsureNetWorthSnapshot } from "@/hooks/useEnsureNetWorthSnapshot";
 import { useApplyRecurring } from "@/hooks/useApplyRecurring";
 import { useStore } from "@/store";
-import { DashboardSkeleton } from "@/components/ui/Skeleton";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 import { ToastProvider, useToast } from "@/components/ui/Toast";
 
 // Lives inside ToastProvider so the hook can report what it applied.
@@ -28,13 +29,14 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const hydrationError = useStore((s) => s._hydrationError);
   const hydrateFromDb = useStore((s) => s.hydrateFromDb);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
   useEnsureNetWorthSnapshot(hydrated && !hydrationError);
 
   if (!hydrated) {
     return (
       <div className="lg:ml-60 min-h-screen">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <DashboardSkeleton />
+          <PageSkeleton pathname={pathname} />
         </div>
       </div>
     );

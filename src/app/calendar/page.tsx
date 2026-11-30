@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, getDaysInMonth, getFirstDayOfMonth, formatDate, parseDateForDisplay } from "@/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -65,6 +66,19 @@ export default function CalendarPage() {
   const selectedTx = selectedDate
     ? transactions.filter((t) => t.date === selectedDate)
     : [];
+
+  if (transactions.length === 0) {
+    return (
+      <Card id="calendar-view">
+        <EmptyState
+          icon="📅"
+          title="Nothing on the calendar yet"
+          description="Add a transaction and it will show up on its day here."
+          action={{ label: "Add a transaction", href: "/transactions" }}
+        />
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
