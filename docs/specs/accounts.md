@@ -80,7 +80,7 @@ Decisions:
   UUID-shape regex (`accountRef`), never `z.uuid()`; ownership is verified server-side anyway.
 - Lend/borrow gets NO new column: the account lives on the paired Transaction (deterministic id already links
   them).
-- DB CHECK `("toAccountId" IS NULL OR ("type" = 'transfer' AND "toAccountId" <> "accountId"))` as defence in
+- DB CHECK `("toAccountId" IS NULL OR ("type" = 'transfer' AND "accountId" IS NOT NULL AND "toAccountId" <> "accountId"))` as defence in
   depth (Prisma ignores CHECKs, so the drift check stays empty).
 
 ## Balance computation
