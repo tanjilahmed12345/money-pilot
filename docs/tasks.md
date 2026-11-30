@@ -39,7 +39,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 ## Phase 3 — UX
 - T30 IN_PROGRESS Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
 - T31 DONE First-run "Get started" card and "Load demo data".
-- T32 IN_PROGRESS Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
+- T32 DONE Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 DONE Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
 - T34 DONE Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
 - T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
@@ -47,7 +47,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 - T37 DONE Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
-- T38 PLANNED Accessibility follow-ups (T33): DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
+- T38 PLANNED Accessibility follow-ups (T33/T32): transactions page Add button should use global quick add (keep local drawer for edit); DOM-level tests for useDialogA11y/Header overlay (needs a dev-only jsdom/happy-dom dependency, decide then); table toggle for dashboard charts; manual phone-width keyboard pass.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
