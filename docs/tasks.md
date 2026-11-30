@@ -55,7 +55,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
-  HELD INTEGRATION: local branch `t40-held` = t40a-schema + T40c + T40d + T40e + T40f + T40g (all approved; 2517 tests green). Push only after the owner confirms migration 7 ran.
+  HELD INTEGRATION: local branch `t40-held` = t40a-schema + T40c + T40d + T40e + T40f + T40g + T40h + T40k (all approved; 2656 tests green). Push only after the owner confirms migration 7 ran.
   Spec: [docs/specs/accounts.md](specs/accounts.md). Broken into T40a to T40n below (planned 2026-12-01).
   Rollout gate (decision in spec): ONLY the migration directory and the db-runbook entry from T40a are pushed
   immediately. Everything else (including the `schema.prisma` change, because the generated client selects every
@@ -85,7 +85,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40g IN_REVIEW Store: accounts slice, hydration, `AccountSelect`. Coder: frontend-developer. Depends: T40c, T40d (server pushed). Spec: accounts.md "UI". [Approved; held on local branch worktree-agent-aa7e36121a288c422 (e9596e6) until migration 7 confirmed. Follow-ups: AccountSelect DOM test after rebase on main (happy-dom); edit forms treat value resolved from null as unchanged.]
     - Acceptance: `accounts` list slice (add/update/archive/delete through `mutate`, rollback, delete skips when referenced locally), hydrated from `/api/data`, included in `LIST_SLICES` and `resetAll` (re-hydrate accounts on reset success); `api.accounts` client; `AccountSelect` component (active accounts, default preselected, hidden when there are none); `FilterState.accountId` added with default `""`.
     - Tests: store tests for optimistic add/archive/delete and failure rollback with toast; `AccountSelect` hides when empty; resetAll rollback test updated.
-  - T40h IN_PROGRESS `/accounts` page. Coder: frontend-developer. Depends: T40g. Spec: accounts.md "UI".
+  - T40h IN_REVIEW `/accounts` page. Coder: frontend-developer. Depends: T40g. Spec: accounts.md "UI". [Approved; merged into t40-held.]
     - Acceptance: page and sidebar entry; list shows type icon, name, balance (from `computeAccountBalances`), archived section; create/edit modal (name, type, opening balance, errors via shared Input/CurrencyInput); archive with confirm when balance is non-zero; Delete shown only for unreferenced accounts, otherwise Archive; up/down reorder; empty and loading states; basic a11y (labels, dialog semantics via existing Modal).
     - Tests: pure helpers (sort, delete-eligibility) unit-tested; typecheck, lint, test, build pass.
   - T40i IN_PROGRESS TransactionForm, list and filter. Coder: frontend-developer. Depends: T40g, T40d. Spec: accounts.md "UI".
@@ -94,7 +94,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
   - T40j PLANNED Dashboard balances. Coder: frontend-developer. Depends: T40h. Spec: accounts.md "UI".
     - Acceptance: "Total Balance" stat card uses the sum of active account balances (legacy income minus expense when no active account); new `AccountBalances` card lists active accounts with balances and links to `/accounts`; monthly income/expense/savings-rate cards unchanged and still exclude transfers.
     - Tests: stat computation helper unit-tested including a transfer (total unchanged) and opening balance.
-  - T40k IN_PROGRESS CSV import account picker and demo-data regression. Coder: frontend-developer. Depends: T40d, T40g. Spec: accounts.md "Compatibility".
+  - T40k IN_REVIEW CSV import account picker and demo-data regression. Coder: frontend-developer. Depends: T40d, T40g. Spec: accounts.md "Compatibility". [Approved; merged into t40-held.]
     - Acceptance: import page has "Import into account" (default preselected) and attaches `accountId` to every row at submit; summary shows how many transfer rows will not move money; `csv-import.ts` row parsing unchanged; demo data loads and removes with no account fields (server assigns default) and its transfer rows render as "no destination"; import with no accounts available still works.
     - Tests: payload builder unit test, existing `csv-import*.test.ts` and `demo-data.test.ts` still pass.
   - T40l IN_PROGRESS Recurring and lend/borrow pickers. Coder: frontend-developer. Depends: T40e, T40f, T40g. Spec: accounts.md "UI". [Note from T40e/T40d: forms must not echo accountId:null on a stored-null legacy transfer, and changing accountId on a destination-less transfer 400s unless a destination is sent.]
