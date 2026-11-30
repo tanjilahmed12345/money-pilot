@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/prisma";
+import { findUserByEmail } from "@/lib/user-queries";
 import { createToken, getTokenCookieOptions } from "@/lib/auth";
 import { getTokenVersion } from "@/lib/auth-api";
 import { handlePrismaError, parseJson } from "@/lib/api-utils";
@@ -9,6 +9,7 @@ import {
   getClientIp,
   rateLimit,
   rateLimitKey,
+  resetRateLimit,
   tooManyRequests,
 } from "@/lib/rate-limit";
 
@@ -38,26 +39,28 @@ export async function POST(req: NextRequest) {
     const [body, bad] = await parseJson(req, loginSchema);
     if (bad) return bad;
 
+    const pairKey = rateLimitKey("login:ip-email", ip, body.email);
     const pairLimit = await rateLimit(
-      rateLimitKey("login:ip-email", ip, body.email),
+      pairKey,
       PER_IP_EMAIL_LIMIT,
       WINDOW_MS
     );
     if (!pairLimit.ok) return tooManyRequests(pairLimit.retryAfter);
 
-    // Case-insensitive so accounts stored with a mixed-case email (before normalisation) still log in.
-    // Explicit select: tokenVersion is read separately so login survives a missing column.
-    const user = await prisma.user.findFirst({
-      where: { email: { equals: body.email, mode: "insensitive" } },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, email: true, password: true },
-    });
+    // Exact match on lower("email") so accounts stored with a mixed-case email (before
+    // normalisation) still log in. Not ILIKE: `_` and `%` would act as wildcards.
+    // Only id/name/email/password are selected; tokenVersion is read separately so login
+    // survives a missing column.
+    const user = await findUserByEmail(body.email);
 
     const valid = await bcrypt.compare(
       body.password,
       user ? user.password : DUMMY_HASH
     );
     if (!user || !valid) return INVALID();
+
+    // A successful login must not use up the IP+email failure budget.
+    await resetRateLimit(pairKey);
 
     const tv = (await getTokenVersion(user.id)) ?? 0;
     const token = await createToken({

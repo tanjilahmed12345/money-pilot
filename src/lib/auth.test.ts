@@ -77,6 +77,14 @@ describe("verifyToken", () => {
     expect(await auth.verifyToken(token)).toBeNull();
   });
 
+  it("rejects a validly signed token that has no exp claim", async () => {
+    const auth = await loadAuth(SECRET);
+    const noExp = await new SignJWT(payload)
+      .setProtectedHeader({ alg: "HS256" })
+      .sign(enc(SECRET));
+    expect(await auth.verifyToken(noExp)).toBeNull();
+  });
+
   it("rejects an expired token, garbage, and a token without userId", async () => {
     const auth = await loadAuth(SECRET);
     const expired = await new SignJWT(payload)

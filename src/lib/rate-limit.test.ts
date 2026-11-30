@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("./prisma", () => ({ prisma: mocks.prisma }));
 
-import { getClientIp, rateLimit, rateLimitKey, tooManyRequests } from "./rate-limit";
+import { getClientIp, rateLimit, rateLimitKey, resetRateLimit, tooManyRequests } from "./rate-limit";
 
 const WINDOW = 15 * 60 * 1000;
 
@@ -85,9 +85,34 @@ describe("getClientIp", () => {
   it("takes the first x-forwarded-for entry", () => {
     expect(getClientIp(req({ "x-forwarded-for": " 1.2.3.4 , 10.0.0.1" }))).toBe("1.2.3.4");
   });
-  it("falls back to x-real-ip, then 'unknown'", () => {
-    expect(getClientIp(req({ "x-real-ip": "5.6.7.8" }))).toBe("5.6.7.8");
+  it("prefers x-vercel-forwarded-for, then x-real-ip, then x-forwarded-for", () => {
+    const all = {
+      "x-vercel-forwarded-for": "7.7.7.7, 8.8.8.8",
+      "x-real-ip": "5.6.7.8",
+      "x-forwarded-for": "1.2.3.4",
+    };
+    expect(getClientIp(req(all))).toBe("7.7.7.7");
+    expect(getClientIp(req({ "x-real-ip": "5.6.7.8", "x-forwarded-for": "1.2.3.4" }))).toBe("5.6.7.8");
+  });
+  it("falls back to 'unknown'", () => {
     expect(getClientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("resetRateLimit", () => {
+  it("deletes the counter row by key with a tagged query", async () => {
+    mocks.prisma.$executeRaw.mockResolvedValue(1);
+    await resetRateLimit("abc");
+    const [strings, key] = mocks.prisma.$executeRaw.mock.calls[0];
+    expect(strings.join("?")).toMatch(/DELETE FROM "RateLimit" WHERE "key" = \?/);
+    expect(key).toBe("abc");
+  });
+  it("fails open: logs and swallows a DB error", async () => {
+    mocks.prisma.$executeRaw.mockRejectedValue(Object.assign(new Error("secret=1"), { code: "P2021" }));
+    await expect(resetRateLimit("abc")).resolves.toBeUndefined();
+    const logged = JSON.stringify((console.error as unknown as { mock: { calls: unknown[] } }).mock.calls);
+    expect(logged).toContain("P2021");
+    expect(logged).not.toContain("secret=1");
   });
 });
 

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/prisma";
 import { createToken, getTokenCookieOptions } from "@/lib/auth";
 import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { createUser, findUserByEmail, isUniqueViolation } from "@/lib/user-queries";
 import { registerSchema } from "@/lib/validation";
 import {
   getClientIp,
@@ -13,6 +13,12 @@ import {
 
 const WINDOW_MS = 60 * 60 * 1000;
 const PER_IP_LIMIT = 5;
+
+const EXISTS = () =>
+  NextResponse.json(
+    { error: "An account with this email already exists" },
+    { status: 409 }
+  );
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,25 +34,20 @@ export async function POST(req: NextRequest) {
 
     // Owner decision (T12): keep the 409 for an existing email. It reveals that an address is
     // registered, but a clear message matters more for this app and the per-IP rate limit
-    // above bounds enumeration. Case-insensitive so it also catches legacy mixed-case rows.
-    const existing = await prisma.user.findFirst({
-      where: { email: { equals: body.email, mode: "insensitive" } },
-      select: { id: true },
-    });
-    if (existing) {
-      return NextResponse.json(
-        { error: "An account with this email already exists" },
-        { status: 409 }
-      );
-    }
+    // above bounds enumeration. Matches lower("email") exactly (not ILIKE, where `_` is a
+    // wildcard), so it also catches legacy mixed-case rows.
+    const existing = await findUserByEmail(body.email);
+    if (existing) return EXISTS();
 
     const hashedPassword = await bcrypt.hash(body.password, 12);
 
-    // Explicit select: a new user's tokenVersion is the column default (0), and not selecting
-    // it lets registration work before the T12 migration has run.
-    const user = await prisma.user.create({
-      data: { name: body.name, email: body.email, password: hashedPassword },
-      select: { id: true, name: true, email: true },
+    // Raw insert: a Prisma `create` always writes tokenVersion, which fails (P2022) until
+    // migration 4 runs. createUser omits it, so the DB default (0) applies when the column
+    // exists. T11 will pass a transaction client here to seed default categories atomically.
+    const user = await createUser({
+      name: body.name,
+      email: body.email,
+      passwordHash: hashedPassword,
     });
 
     const token = await createToken({
@@ -64,7 +65,8 @@ export async function POST(req: NextRequest) {
     response.cookies.set(getTokenCookieOptions(token));
     return response;
   } catch (error) {
-    // P2002 (two simultaneous registrations of one email) maps to 409 here.
+    // Two simultaneous registrations of one email: the unique index rejects the second insert.
+    if (isUniqueViolation(error)) return EXISTS();
     return handlePrismaError(error, "POST /api/auth/register");
   }
 }

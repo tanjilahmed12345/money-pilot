@@ -87,12 +87,38 @@ export async function rateLimit(
   }
 }
 
-/** Client IP: first x-forwarded-for entry (set by Vercel), else x-real-ip, else "unknown". */
+/**
+ * Delete a counter (e.g. after a successful login). Fails open like rateLimit(): a missing
+ * table or DB error is logged and ignored.
+ */
+export async function resetRateLimit(key: string): Promise<void> {
+  try {
+    await prisma.$executeRaw`DELETE FROM "RateLimit" WHERE "key" = ${key}`;
+  } catch (err) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code: unknown }).code)
+        : undefined;
+    console.error("[rate-limit] reset failed (ignored)", {
+      name: err instanceof Error ? err.name : typeof err,
+      code,
+    });
+  }
+}
+
+/**
+ * Client IP, preferring headers a client cannot forge. This assumes the app runs behind
+ * Vercel's edge, which sets x-vercel-forwarded-for and x-real-ip itself and appends the real
+ * peer to x-forwarded-for. Outside Vercel these headers are client-controlled, so the limit
+ * could be evaded by spoofing them.
+ */
 export function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded;
+  const vercel = req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercel) return vercel;
   const real = req.headers.get("x-real-ip")?.trim();
   if (real) return real;
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded;
   return "unknown";
 }
 

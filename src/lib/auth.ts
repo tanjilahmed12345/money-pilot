@@ -38,7 +38,10 @@ export async function createToken(payload: JWTPayload): Promise<string> {
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
     // Pin the algorithm so a token cannot pick its own (e.g. "none" or another HMAC size).
-    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, secret, {
+      algorithms: ["HS256"],
+      requiredClaims: ["exp"],
+    });
     if (typeof payload.userId !== "string" || !payload.userId) return null;
     return payload as unknown as JWTPayload;
   } catch {
