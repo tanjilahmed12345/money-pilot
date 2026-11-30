@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, formatDate } from "@/utils";
+import { formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 import {
   calcNextDueDate, advanceDueDate, isDueToday, isOverdue,
@@ -43,17 +43,17 @@ export default function RecurringPage() {
   const [category, setCategory] = useState("");
   const [notes, setNotes] = useState("");
   const [frequency, setFrequency] = useState<RecurringTransaction["frequency"]>("monthly");
-  const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState(todayLocal());
   const [tag, setTag] = useState<RecurringTag>("other");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Auto-apply due transactions on mount
   const autoApplied = useMemo(() => new Set<string>(), []);
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayLocal();
     for (const r of recurringTransactions) {
       if (r.paused || autoApplied.has(r.id)) continue;
-      const due = r.nextDueDate || calcNextDueDate(r.frequency, r.startDate);
+      const due = (r.nextDueDate && isDateOnly(r.nextDueDate) ? r.nextDueDate : "") || calcNextDueDate(r.frequency, r.startDate);
       if (due <= today) {
         addTransaction({
           title: r.title,
@@ -63,7 +63,7 @@ export default function RecurringPage() {
           date: today,
           notes: r.notes ? `${r.notes} (auto-recurring)` : "Auto-recurring transaction",
         });
-        updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, due) });
+        updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, due, r.startDate) });
         autoApplied.add(r.id);
         toast(`Auto-applied: ${r.title}`, "info");
       }
@@ -73,7 +73,7 @@ export default function RecurringPage() {
   // Enrich with computed due dates
   const enriched = useMemo(() =>
     recurringTransactions.map((r) => {
-      const nextDue = r.nextDueDate || calcNextDueDate(r.frequency, r.startDate);
+      const nextDue = (r.nextDueDate && isDateOnly(r.nextDueDate) ? r.nextDueDate : "") || calcNextDueDate(r.frequency, r.startDate);
       const days = daysUntilDue(nextDue);
       return { ...r, nextDue, days, due: isDueToday(nextDue), overdue: isOverdue(nextDue) };
     }).sort((a, b) => {
@@ -109,10 +109,10 @@ export default function RecurringPage() {
       amount: r.amount,
       type: r.type,
       category: r.category,
-      date: new Date().toISOString().split("T")[0],
+      date: todayLocal(),
       notes: r.notes ? `${r.notes} (recurring)` : "Recurring transaction",
     });
-    updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, r.nextDue) });
+    updateRecurring(r.id, { nextDueDate: advanceDueDate(r.frequency, r.nextDue, r.startDate) });
     toast("Transaction applied");
   }, [addTransaction, updateRecurring, toast]);
 
@@ -120,7 +120,7 @@ export default function RecurringPage() {
     setEditItem(null);
     setTitle(""); setAmount(""); setType("expense"); setCategory("");
     setNotes(""); setFrequency("monthly"); setTag("other");
-    setStartDate(new Date().toISOString().split("T")[0]);
+    setStartDate(todayLocal());
     setErrors({});
     setModalOpen(true);
   };
@@ -129,7 +129,7 @@ export default function RecurringPage() {
     setEditItem(r);
     setTitle(r.title); setAmount(String(r.amount)); setType(r.type);
     setCategory(r.category); setNotes(r.notes); setFrequency(r.frequency);
-    setStartDate(r.startDate || new Date().toISOString().split("T")[0]);
+    setStartDate(r.startDate || todayLocal());
     setTag(r.tag || "other");
     setErrors({});
     setModalOpen(true);

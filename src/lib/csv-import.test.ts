@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Papa.parse(File) needs FileReader, which Node lacks. Shim: read the File text,
 // then run the real Papa parser on the string with the caller's config.
@@ -15,7 +15,7 @@ vi.mock("papaparse", async () => {
   };
 });
 
-import { parseCsv, csvRowsToTransactions } from "./csv-import";
+import { parseCsv, csvRowsToTransactions, parseDate } from "./csv-import";
 import type { Category } from "@/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -66,5 +66,39 @@ describe("crypto.randomUUID availability", () => {
     const b = crypto.randomUUID();
     expect(a).toMatch(UUID_RE);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("parseDate local-time fallback", () => {
+  const originalTZ = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  });
+
+  it.each(["Asia/Dhaka", "UTC", "America/Los_Angeles", "Pacific/Kiritimati"])(
+    "native-parsed dates keep the written day in %s",
+    (tz) => {
+      process.env.TZ = tz;
+      expect(parseDate("Mar 5, 2025")).toBe("2025-03-05");
+      expect(parseDate("January 1, 2025")).toBe("2025-01-01");
+      expect(parseDate("Dec 31, 2025")).toBe("2025-12-31");
+    },
+  );
+
+  it("handles explicit formats without the native parser", () => {
+    expect(parseDate("2025-03-05")).toBe("2025-03-05");
+    expect(parseDate("2025-03-05T23:30:00Z")).toBe("2025-03-05");
+    expect(parseDate("3/5/2025")).toBe("2025-03-05");
+    expect(parseDate("5-3-2025")).toBe("2025-03-05");
+  });
+
+  it("falls back to the local today when the date is unparseable", () => {
+    process.env.TZ = "Asia/Dhaka";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-03-09T19:30:00Z")); // 10 Mar 01:30 in Dhaka
+    expect(parseDate("not a date")).toBe("2025-03-10");
+    expect(parseDate("")).toBe("2025-03-10");
   });
 });

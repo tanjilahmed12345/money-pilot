@@ -1,5 +1,5 @@
 import { Transaction, Category } from "@/types";
-import { getCurrentMonth } from "@/utils";
+import { getCurrentMonth, addMonthsToKey } from "@/utils";
 
 export interface SpendingAnomaly {
   categoryId: string;
@@ -27,8 +27,7 @@ export function detectAnomalies(
   const prevMonths: string[] = [];
   const now = new Date();
   for (let i = 1; i <= 3; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    prevMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    prevMonths.push(addMonthsToKey(now, -i));
   }
 
   // Current month spending by category
@@ -95,8 +94,7 @@ export function getCategoryMonthlyTrends(
   const now = new Date();
   const months: string[] = [];
   for (let i = monthCount - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    months.push(addMonthsToKey(now, -i));
   }
 
   // Aggregate expenses per category per month

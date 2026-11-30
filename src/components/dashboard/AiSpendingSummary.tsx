@@ -6,7 +6,7 @@ import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getTotalIncome, getTotalExpense } from "@/utils";
+import { getTotalIncome, getTotalExpense, todayLocal, addDays } from "@/utils";
 
 export function AiSpendingSummary() {
   const { transactions, categories, currency, aiSummary } = useShallowStore((s) => ({
@@ -30,12 +30,9 @@ export function AiSpendingSummary() {
 
   // Prepare spending data for the last 7 and prior 7 days
   const { weeklySpending, priorWeekSpending, weekIncome, weekExpense } = useMemo(() => {
-    const now = new Date();
-    const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7);
-    const twoWeeksAgo = new Date(now); twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-    const weekStr = weekAgo.toISOString().split("T")[0];
-    const twoWeekStr = twoWeeksAgo.toISOString().split("T")[0];
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = todayLocal();
+    const weekStr = addDays(todayStr, -7);
+    const twoWeekStr = addDays(todayStr, -14);
 
     const thisWeek = transactions.filter((t) => t.date >= weekStr && t.date <= todayStr);
     const lastWeek = transactions.filter((t) => t.date >= twoWeekStr && t.date < weekStr);

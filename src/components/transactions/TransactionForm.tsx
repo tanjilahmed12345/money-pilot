@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { matchCategory, aiCategorize } from "@/lib/auto-categorize";
+import { todayLocal } from "@/utils";
 
 interface TransactionFormProps {
   editTransaction?: Transaction | null;
@@ -46,7 +47,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
   const [amount, setAmount] = useState("");
   const [type, setType] = useState<TransactionType>("expense");
   const [category, setCategory] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(todayLocal());
   const [notes, setNotes] = useState("");
   const [recurring, setRecurring] = useState(false);
   const [frequency, setFrequency] = useState<"daily" | "weekly" | "monthly" | "yearly">("monthly");
@@ -76,7 +77,7 @@ export function TransactionForm({ editTransaction, onClose }: TransactionFormPro
       setAmount("");
       setType("expense");
       setCategory("");
-      setDate(new Date().toISOString().split("T")[0]);
+      setDate(todayLocal());
       setNotes("");
       setRecurring(false);
       setErrors({});

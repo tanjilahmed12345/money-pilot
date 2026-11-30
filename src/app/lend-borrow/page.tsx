@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
-import { formatCurrency, formatDate } from "@/utils";
+import { formatCurrency, formatDate, todayLocal } from "@/utils";
 
 const METHODS = ["Cash", "Bank", "bKash", "Nagad", "Other"];
 
@@ -67,7 +67,7 @@ export default function LendBorrowPage() {
   const [type, setType] = useState<LendBorrowType>("lent");
   const [method, setMethod] = useState("Cash");
   const [customMethod, setCustomMethod] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(todayLocal());
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -99,7 +99,7 @@ export default function LendBorrowPage() {
   // ─── Form helpers ────────────────────────────────────────
   const resetForm = () => {
     setPerson(""); setAmount(""); setType("lent"); setMethod("Cash");
-    setCustomMethod(""); setDate(new Date().toISOString().split("T")[0]);
+    setCustomMethod(""); setDate(todayLocal());
     setNote(""); setErrors({}); setEditItem(null);
   };
 

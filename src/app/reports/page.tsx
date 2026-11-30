@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import {
   formatCurrency, getTotalIncome, getTotalExpense,
   getCategoryExpenses, getTopCategories, getMonthName, getSavingsRate,
+  currentMonthKey, parseDateForDisplay,
 } from "@/utils";
 
 type ViewMode = "month" | "year";
@@ -32,7 +33,7 @@ export default function ReportsPage() {
   const reportRef = useRef<HTMLDivElement>(null);
 
   const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const currentMonth = currentMonthKey();
   const currentYear = String(now.getFullYear());
 
   const [mode, setMode] = useState<ViewMode>("month");
@@ -421,7 +422,7 @@ export default function ReportsPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-gray-800 truncate">{report.biggest.title}</p>
                       <p className="text-xs text-gray-400">
-                        {new Date(report.biggest.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        {parseDateForDisplay(report.biggest.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                         {" · "}{catMap[report.biggest.category]?.name || report.biggest.category}
                       </p>
                     </div>

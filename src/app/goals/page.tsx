@@ -11,19 +11,18 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressRing } from "@/components/ui/ProgressRing";
-import { formatCurrency, formatDate } from "@/utils";
+import { formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getDaysRemaining(deadline: string): number | null {
-  if (!deadline) return null;
-  const diff = new Date(deadline).getTime() - Date.now();
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+  if (!deadline || !isDateOnly(deadline)) return null;
+  return daysBetween(todayLocal(), deadline);
 }
 
 function getMonthsRemaining(deadline: string): number | null {
-  if (!deadline) return null;
+  if (!deadline || !isDateOnly(deadline)) return null;
   const now = new Date();
-  const end = new Date(deadline);
+  const end = parseLocalDate(deadline);
   return (end.getFullYear() - now.getFullYear()) * 12 + (end.getMonth() - now.getMonth()) + (end.getDate() >= now.getDate() ? 0 : -1);
 }
 
@@ -36,9 +35,7 @@ function getRequiredMonthly(remaining: number, deadline: string): number | null 
 function getEstimatedCompletion(remaining: number, monthlySavingsRate: number): string | null {
   if (monthlySavingsRate <= 0 || remaining <= 0) return null;
   const months = Math.ceil(remaining / monthlySavingsRate);
-  const est = new Date();
-  est.setMonth(est.getMonth() + months);
-  return est.toISOString().split("T")[0];
+  return addMonthsClamped(todayLocal(), months);
 }
 
 export default function GoalsPage() {
@@ -74,8 +71,7 @@ export default function GoalsPage() {
     let totalSaved = 0;
     let months = 0;
     for (let i = 1; i <= 3; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const prefix = addMonthsToKey(now, -i);
       const monthTx = transactions.filter((t) => t.date.startsWith(prefix));
       if (monthTx.length === 0) continue;
       const inc = monthTx.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);

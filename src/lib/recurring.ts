@@ -1,59 +1,98 @@
 import { RecurringTransaction } from "@/types";
+import {
+  addDays,
+  addMonthsClamped,
+  addYearsClamped,
+  daysBetween,
+  isDateOnly,
+  parseLocalDate,
+  todayLocal,
+} from "@/utils/dates";
 
-export function calcNextDueDate(
-  frequency: RecurringTransaction["frequency"],
-  fromDate?: string
-): string {
-  const base = fromDate ? new Date(fromDate) : new Date();
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+type Frequency = RecurringTransaction["frequency"];
 
-  // If the base date is in the future, return it
-  const baseNorm = new Date(base);
-  baseNorm.setHours(0, 0, 0, 0);
-  if (baseNorm >= today) return base.toISOString().split("T")[0];
-
-  // Roll forward from base until we reach today or future
-  const d = new Date(base);
-  while (d < today) {
-    switch (frequency) {
-      case "daily": d.setDate(d.getDate() + 1); break;
-      case "weekly": d.setDate(d.getDate() + 7); break;
-      case "monthly": d.setMonth(d.getMonth() + 1); break;
-      case "yearly": d.setFullYear(d.getFullYear() + 1); break;
-    }
+// Date after `n` periods from `base`. Monthly/yearly are computed from the
+// original day-of-month so short months clamp (Jan 31 -> Feb 28/29) without
+// drifting later (Mar 31, not Mar 28; Feb 29 returns in leap years).
+function stepFrom(frequency: Frequency, base: string, n: number): string {
+  switch (frequency) {
+    case "daily": return addDays(base, n);
+    case "weekly": return addDays(base, 7 * n);
+    case "monthly": return addMonthsClamped(base, n);
+    case "yearly": return addYearsClamped(base, n);
   }
-  return d.toISOString().split("T")[0];
 }
 
-export function advanceDueDate(
-  frequency: RecurringTransaction["frequency"],
-  currentDue: string
-): string {
-  const d = new Date(currentDue);
+// Upper bound on roll-forward iterations (belt and braces against runaway loops).
+const MAX_STEPS = 10_000;
+
+// A step count whose date is still before `today` (or 1), so rolling forward
+// from it cannot skip the right answer.
+function startStep(frequency: Frequency, base: string, today: string): number {
+  const days = daysBetween(base, today);
+  const [by, bm] = base.split("-").map(Number);
+  const [ty, tm] = today.split("-").map(Number);
+  let lower: number;
   switch (frequency) {
-    case "daily": d.setDate(d.getDate() + 1); break;
-    case "weekly": d.setDate(d.getDate() + 7); break;
-    case "monthly": d.setMonth(d.getMonth() + 1); break;
-    case "yearly": d.setFullYear(d.getFullYear() + 1); break;
+    case "daily": lower = days - 1; break;
+    case "weekly": lower = Math.ceil(days / 7) - 1; break;
+    case "monthly": lower = (ty - by) * 12 + (tm - bm) - 1; break;
+    case "yearly": lower = ty - by - 1; break;
   }
-  return d.toISOString().split("T")[0];
+  return Math.max(1, lower);
+}
+
+/**
+ * First due date on or after today, rolling forward from `fromDate`.
+ * A missing or malformed `fromDate` ("2025-02-30", "05/01/2025") yields today.
+ */
+export function calcNextDueDate(frequency: Frequency, fromDate?: string): string {
+  const today = todayLocal();
+  const base = fromDate && isDateOnly(fromDate) ? fromDate : today;
+
+  // If the base date is today or in the future, return it
+  if (base >= today) return base;
+
+  // Roll forward from base until we reach today or future
+  let n = startStep(frequency, base, today);
+  let next = stepFrom(frequency, base, n);
+  let iterations = 0;
+  while (next < today) {
+    if (++iterations > MAX_STEPS) return today;
+    n += 1;
+    next = stepFrom(frequency, base, n);
+  }
+  return next;
+}
+
+/**
+ * Next due date after `currentDue`; returns `currentDue` unchanged when it is
+ * not a valid date-only string. Pass `anchorDate` (the series start date)
+ * so a 31st-of-month series recovers its day after a short month.
+ */
+export function advanceDueDate(frequency: Frequency, currentDue: string, anchorDate?: string): string {
+  const anchorDay = anchorDate && isDateOnly(anchorDate) ? parseLocalDate(anchorDate).getDate() : undefined;
+  switch (frequency) {
+    case "daily": return addDays(currentDue, 1);
+    case "weekly": return addDays(currentDue, 7);
+    case "monthly": return addMonthsClamped(currentDue, 1, anchorDay);
+    case "yearly": return addYearsClamped(currentDue, 1, anchorDay);
+  }
 }
 
 export function isDueToday(nextDue?: string): boolean {
   if (!nextDue) return false;
-  return nextDue === new Date().toISOString().split("T")[0];
+  return nextDue === todayLocal();
 }
 
 export function isOverdue(nextDue?: string): boolean {
   if (!nextDue) return false;
-  return nextDue < new Date().toISOString().split("T")[0];
+  return nextDue < todayLocal();
 }
 
 export function daysUntilDue(nextDue?: string): number | null {
-  if (!nextDue) return null;
-  const diff = new Date(nextDue).getTime() - new Date().setHours(0, 0, 0, 0);
-  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+  if (!nextDue || !isDateOnly(nextDue)) return null;
+  return daysBetween(todayLocal(), nextDue);
 }
 
 export const TAG_COLORS: Record<string, string> = {

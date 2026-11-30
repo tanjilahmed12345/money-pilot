@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
-import { formatCurrency, getDaysInMonth, getFirstDayOfMonth, formatDate } from "@/utils";
+import { formatCurrency, getDaysInMonth, getFirstDayOfMonth, formatDate, parseDateForDisplay } from "@/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -32,7 +32,7 @@ export default function CalendarPage() {
   transactions
     .filter((t) => t.date.startsWith(yearMonth))
     .forEach((t) => {
-      const day = new Date(t.date).getDate();
+      const day = parseDateForDisplay(t.date).getDate();
       if (!txByDay[day]) txByDay[day] = [];
       txByDay[day].push(t);
     });

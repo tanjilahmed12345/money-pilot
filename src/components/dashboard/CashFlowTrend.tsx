@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, getMonthlyData } from "@/utils";
+import { formatCurrency, getMonthlyData, parseLocalDate } from "@/utils";
 import {
   BarChart,
   Bar,
@@ -28,7 +28,7 @@ export function CashFlowTrend() {
     const recent = all.slice(-MONTHS_TO_SHOW);
     return recent.map((d) => ({
       ...d,
-      label: new Date(d.month + "-01").toLocaleDateString("en", {
+      label: parseLocalDate(d.month + "-01").toLocaleDateString("en", {
         month: "short",
         year: "2-digit",
       }),

@@ -7,7 +7,7 @@ import { Transaction } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, formatDate } from "@/utils";
+import { formatCurrency, formatDate, todayLocal } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -51,7 +51,7 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
       amount: t.amount,
       type: t.type,
       category: t.category,
-      date: new Date().toISOString().split("T")[0],
+      date: todayLocal(),
       notes: t.notes,
     });
     toast("Transaction duplicated");

@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 import { Transaction, TransactionType, Category } from "@/types";
 import { matchCategory } from "./auto-categorize";
+import { todayLocal, toLocalDateString } from "@/utils/dates";
 
 export interface CsvRow {
   id: string;
@@ -17,7 +18,7 @@ function autoCategorize(description: string, categories: Category[], merchantMap
   return matchCategory(description, merchantMap, categories) || "cat-others";
 }
 
-function parseDate(raw: string): string {
+export function parseDate(raw: string): string {
   // Try common date formats and return YYYY-MM-DD
   const cleaned = raw.trim();
 
@@ -41,10 +42,10 @@ function parseDate(raw: string): string {
   // Fallback: try native Date parser
   const d = new Date(cleaned);
   if (!isNaN(d.getTime())) {
-    return d.toISOString().split("T")[0];
+    return toLocalDateString(d);
   }
 
-  return new Date().toISOString().split("T")[0];
+  return todayLocal();
 }
 
 function inferType(amount: number, description: string): TransactionType {

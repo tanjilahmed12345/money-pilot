@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
-import { formatCurrency, getCurrentMonth, getMonthName, getThisMonthTransactions } from "@/utils";
+import { formatCurrency, getCurrentMonth, getMonthName, getThisMonthTransactions, addMonthsToKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getStatusColor(spent: number, budget: number) {
@@ -51,8 +51,7 @@ export default function BudgetPage() {
   // Compute previous month string
   const prevMonth = useMemo(() => {
     const [y, m] = currentMonth.split("-").map(Number);
-    const d = new Date(y, m - 2, 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    return addMonthsToKey(new Date(y, m - 1, 1), -1);
   }, [currentMonth]);
 
   const prevMonthBudgets = budgets.filter((b) => b.month === prevMonth);

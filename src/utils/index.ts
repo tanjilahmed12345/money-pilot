@@ -1,4 +1,7 @@
 import { Transaction, Currency } from "@/types";
+import { currentMonthKey, parseDateForDisplay, addMonthsToKey } from "./dates";
+
+export * from "./dates";
 
 export function formatCurrency(amount: number, currency: Currency): string {
   const formatted = amount.toLocaleString("en-US", {
@@ -9,7 +12,7 @@ export function formatCurrency(amount: number, currency: Currency): string {
 }
 
 export function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return parseDateForDisplay(dateStr).toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -17,15 +20,14 @@ export function formatDate(dateStr: string): string {
 }
 
 export function formatDateShort(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return parseDateForDisplay(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
   });
 }
 
 export function getCurrentMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return currentMonthKey();
 }
 
 export function getMonthName(monthStr: string): string {
@@ -94,7 +96,7 @@ export function getDailyExpenses(
   transactions
     .filter((t) => t.type === "expense" && t.date.startsWith(yearMonth))
     .forEach((t) => {
-      const day = new Date(t.date).getDate();
+      const day = parseDateForDisplay(t.date).getDate();
       daily[day] = (daily[day] || 0) + t.amount;
     });
   return daily;
@@ -103,9 +105,7 @@ export function getDailyExpenses(
 export function getLastMonthTransactions(
   transactions: Transaction[]
 ): Transaction[] {
-  const now = new Date();
-  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prefix = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}`;
+  const prefix = addMonthsToKey(new Date(), -1);
   return transactions.filter((t) => t.date.startsWith(prefix));
 }
 
