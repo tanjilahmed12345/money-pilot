@@ -136,7 +136,9 @@ export const useStore = create<Store>()(
         const data = await api.fetchAll();
         set({
           transactions: data.transactions,
-          categories: data.categories.length > 0 ? data.categories : DEFAULT_CATEGORIES,
+          // Always the server's rows: /api/data seeds the defaults for users that have none,
+          // so every category shown here exists in the database and can be edited.
+          categories: data.categories,
           budgets: data.budgets,
           recurringTransactions: data.recurringTransactions,
           savingsGoals: data.savingsGoals,
@@ -191,6 +193,7 @@ export const useStore = create<Store>()(
     },
 
     // ─── Categories ────────────────────────────────────────
+    // Loading placeholder only (same ids as the rows the server seeds); replaced by hydrateFromDb.
     categories: DEFAULT_CATEGORIES,
     addCategory: (c) => {
       const id = crypto.randomUUID();

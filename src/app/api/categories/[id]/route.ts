@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   try {
     const category = await prisma.category.update({
-      where: { id, userId: session.userId },
+      where: { userId_id: { userId: session.userId, id } },
       data: body,
     });
     return NextResponse.json(category);
@@ -33,7 +33,9 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
   const { id } = await params;
   try {
-    await prisma.category.delete({ where: { id, userId: session.userId } });
+    await prisma.category.delete({
+      where: { userId_id: { userId: session.userId, id } },
+    });
     return NextResponse.json({ success: true });
   } catch (e) {
     return handlePrismaError(e, "categories.delete");

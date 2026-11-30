@@ -110,7 +110,9 @@ describe("all 7 [id] PATCH routes", () => {
       const w = writes();
       expect(w).toHaveLength(1);
       expect(w[0].model).toBe(c.model);
-      expect(w[0].arg).toEqual({ where: { id: "abc", userId: "user-me" }, data: c.valid });
+      // Category's primary key is (userId, id) (T11), so it is addressed by the compound key.
+      const where = c.model === "category" ? { userId_id: { userId: "user-me", id: "abc" } } : { id: "abc", userId: "user-me" };
+      expect(w[0].arg).toEqual({ where, data: c.valid });
     });
 
     it.each([
@@ -253,8 +255,8 @@ describe("all 7 [id] PATCH routes", () => {
 
     it("never takes the scope from the URL/id param or body: where.userId is always the session user", async () => {
       await c.handler(req("PATCH", json(c.valid)), params("other-users-row"));
-      const arg = writes()[0].arg as { where: { userId: string } };
-      expect(arg.where.userId).toBe("user-me");
+      const arg = writes()[0].arg as { where: { userId?: string; userId_id?: { userId: string } } };
+      expect(arg.where.userId ?? arg.where.userId_id?.userId).toBe("user-me");
     });
 
     it("error bodies never echo submitted values", async () => {

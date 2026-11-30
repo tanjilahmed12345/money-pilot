@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
+import { seedDefaultCategories } from "@/lib/seed-categories";
 
 // GET /api/data — fetch all data for the logged-in user
 export async function GET() {
@@ -11,7 +12,7 @@ export async function GET() {
   try {
     const [
       transactions,
-      categories,
+      loadedCategories,
       budgets,
       recurringTransactions,
       savingsGoals,
@@ -36,6 +37,17 @@ export async function GET() {
       prisma.aiSummary.findUnique({ where: { userId } }),
       prisma.lendBorrowTransaction.findMany({ where: { userId }, orderBy: { date: "desc" } }),
     ]);
+
+    // Users who registered before default categories were seeded (or lost them to the old
+    // reset bug) have none. Seed lazily; skipDuplicates makes concurrent loads safe.
+    let categories = loadedCategories;
+    if (categories.length === 0) {
+      await seedDefaultCategories(prisma, userId);
+      categories = await prisma.category.findMany({
+        where: { userId },
+        orderBy: { createdAt: "asc" },
+      });
+    }
 
     const merchantMap: Record<string, string> = {};
     for (const m of merchantMappings) {

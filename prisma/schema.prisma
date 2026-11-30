@@ -67,8 +67,10 @@ model Transaction {
 
 // ─── Categories ────────────────────────────────────────────
 
+// Category ids are per user: the primary key is (userId, id), so every user can
+// own the default ids ("cat-food", ...) that the client hardcodes.
 model Category {
-  id     String @id @default(uuid())
+  id     String @default(uuid())
   userId String
   name   String
   color  String
@@ -77,6 +79,7 @@ model Category {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@id([userId, id])
   @@index([userId])
 }
 

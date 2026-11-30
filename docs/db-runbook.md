@@ -9,6 +9,7 @@ Migrations in `prisma/migrations`, in order:
 2. `20260401152149_y`
 3. `20261130120000_add_lend_borrow` (adds the `LendBorrowTransaction` table and `LendBorrowType` enum)
 4. `20261130130000_auth_hardening` (adds `User.tokenVersion` and the `RateLimit` table with its index)
+5. `20261130140000_category_composite_pk` (Category primary key `(id)` -> `(userId, id)`; idempotent, safe to re-run, no data change)
 
 Migrations 3 and 4 are idempotent (`IF NOT EXISTS`, guarded enum), so they are safe if the
 live DB already has these objects from an earlier `db push`. Migration 4 only adds a column
@@ -17,6 +18,10 @@ with a constant default and a new table: no table rewrite, no long lock.
 Until migration 4 runs, the app keeps working: session checks treat `tokenVersion` as 0
 (logout then cannot revoke other sessions) and rate limiting fails open (a server log line
 `[rate-limit] failing open` appears). Run it soon after the deploy to get both protections.
+
+Migration 5 must run BEFORE the category code ships. Without it, users who register after the
+first one get no default categories, and `/api/reset` and `/api/categories/reset` return 409
+(they roll back, so no data is lost).
 
 ## Step 0. Back up first
 

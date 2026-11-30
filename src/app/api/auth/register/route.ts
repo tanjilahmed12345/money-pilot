@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { createToken, getTokenCookieOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { handlePrismaError, parseJson } from "@/lib/api-utils";
 import { createUser, findUserByEmail, isUniqueViolation } from "@/lib/user-queries";
 import { registerSchema } from "@/lib/validation";
@@ -19,6 +20,7 @@ const EXISTS = () =>
     { error: "An account with this email already exists" },
     { status: 409 }
   );
+import { seedDefaultCategories } from "@/lib/seed-categories";
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,11 +45,19 @@ export async function POST(req: NextRequest) {
 
     // Raw insert: a Prisma `create` always writes tokenVersion, which fails (P2022) until
     // migration 4 runs. createUser omits it, so the DB default (0) applies when the column
-    // exists. T11 will pass a transaction client here to seed default categories atomically.
-    const user = await createUser({
-      name: body.name,
-      email: body.email,
-      passwordHash: hashedPassword,
+    // exists. User and default categories are created in one transaction: no account is left
+    // without categories.
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await createUser(
+        {
+          name: body.name,
+          email: body.email,
+          passwordHash: hashedPassword,
+        },
+        tx
+      );
+      await seedDefaultCategories(tx, created.id);
+      return created;
     });
 
     const token = await createToken({
