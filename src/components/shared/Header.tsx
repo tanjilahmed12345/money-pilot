@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useStore } from "@/store";
 import { useQuickAdd } from "./QuickAdd";
+import { searchTransactions, transactionSearchHref } from "@/lib/transaction-search";
+import { formatCurrency, formatDate } from "@/utils";
 
 // ─── Search Index ────────────────────────────────────────────
 const SEARCH_INDEX = [
@@ -13,6 +15,7 @@ const SEARCH_INDEX = [
   { label: "Monthly Income", page: "Dashboard", href: "/dashboard#stat-cards" },
   { label: "Monthly Expenses", page: "Dashboard", href: "/dashboard#stat-cards" },
   { label: "Savings Rate", page: "Dashboard", href: "/dashboard#stat-cards" },
+  { label: "Due This Week", page: "Dashboard", href: "/dashboard#due-this-week" },
   { label: "Recent Transactions", page: "Dashboard", href: "/dashboard#recent-transactions" },
   { label: "AI Spending Insight", page: "Dashboard", href: "/dashboard#ai-insight" },
   { label: "Spending Breakdown", page: "Dashboard", href: "/dashboard#spending-breakdown" },
@@ -114,7 +117,11 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   const restoreSearchFocus = useRef(false);
   const mobileSearchOpenRef = useRef(false);
 
+  const transactions = useStore((s) => s.transactions);
+  const currency = useStore((s) => s.settings.currency);
+
   const results = searchIndex(query);
+  const txResults = useMemo(() => searchTransactions(transactions, query), [transactions, query]);
   const pageMeta = PAGE_META[pathname];
   const pageTitle = pageMeta?.title || "MoneyPilot";
   const pageSubtitle = pageMeta?.subtitle;
@@ -222,9 +229,15 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
     [router]
   );
 
-  const flatItems = results.flatMap((r) =>
+  // Pages first, then transactions; the option index (aria-activedescendant) runs across both groups.
+  const pageItems = results.flatMap((r) =>
     r.locations.map((loc) => ({ label: r.label, ...loc }))
   );
+  const flatItems = [
+    ...pageItems.map((p) => ({ href: p.href })),
+    ...txResults.map((t) => ({ href: transactionSearchHref(t) })),
+  ];
+  const resultCount = flatItems.length;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex((i) => Math.min(i + 1, flatItems.length - 1)); }
@@ -286,11 +299,11 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
             onFocus={() => query && setOpen(true)}
             onKeyDown={handleKeyDown}
             placeholder="Search..."
-            aria-label="Search pages and settings"
+            aria-label="Search pages, settings and transactions"
             aria-keyshortcuts="Control+K Meta+K"
             role="combobox"
             aria-autocomplete="list"
-            aria-expanded={open && results.length > 0}
+            aria-expanded={open && resultCount > 0}
             aria-controls="header-search-results"
             aria-activedescendant={open && activeIndex >= 0 ? `header-search-option-${activeIndex}` : undefined}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 py-2 pl-9 pr-20 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:border-[var(--primary)]/40 focus:bg-[var(--card)] transition-all"
@@ -311,12 +324,12 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         )}
 
         {/* Search Results */}
-        {open && results.length > 0 && (
+        {open && resultCount > 0 && (
           <div className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl overflow-hidden">
-            <div className="px-3 py-2 border-b border-[var(--border)]">
-              <p className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">Results</p>
-            </div>
             <div id="header-search-results" role="listbox" aria-label="Search results" onMouseDown={(e) => e.preventDefault()}>
+            {results.length > 0 && (
+            <div role="group" aria-labelledby="header-search-group-pages">
+            <p id="header-search-group-pages" className="px-3 py-2 border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">Pages</p>
             {(() => {
               let flatIndex = -1;
               return results.map((result) => (
@@ -356,10 +369,50 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
               ));
             })()}
             </div>
+            )}
+            {txResults.length > 0 && (
+            <div role="group" aria-labelledby="header-search-group-transactions">
+            <p id="header-search-group-transactions" className={`px-3 py-2 border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide ${results.length > 0 ? "border-t" : ""}`}>Transactions</p>
+            {txResults.map((t, i) => {
+              const idx = pageItems.length + i;
+              const active = idx === activeIndex;
+              const sign = t.type === "income" ? "+" : t.type === "expense" ? "-" : "";
+              return (
+                <button
+                  key={t.id}
+                  id={`header-search-option-${idx}`}
+                  role="option"
+                  aria-selected={active}
+                  tabIndex={-1}
+                  onClick={() => navigate(transactionSearchHref(t))}
+                  className={`flex items-center gap-3 w-full px-3 py-2.5 text-left text-sm transition-colors ${
+                    active
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                      : "hover:bg-[var(--accent)]"
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{t.title}</span>
+                    <span className={`block text-xs ${active ? "text-[var(--primary-foreground)]/80" : "text-[var(--muted-foreground)]"}`}>
+                      {formatDate(t.date)}
+                    </span>
+                  </span>
+                  <span
+                    className="shrink-0 font-semibold"
+                    style={active ? undefined : { color: t.type === "income" ? "var(--success-text)" : t.type === "expense" ? "var(--danger-text)" : "var(--muted-foreground)" }}
+                  >
+                    {sign}{formatCurrency(t.amount, currency, { compact: true })}
+                  </span>
+                </button>
+              );
+            })}
+            </div>
+            )}
+            </div>
           </div>
         )}
 
-        {open && query.trim() && results.length === 0 && (
+        {open && query.trim() && resultCount === 0 && (
           <div role="status" className="absolute top-full left-0 right-0 mt-2 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl p-4 text-center text-sm text-[var(--muted-foreground)]">
             No results for &ldquo;{query}&rdquo;
           </div>

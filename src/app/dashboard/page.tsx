@@ -10,6 +10,7 @@ import { StatsBar } from "@/components/dashboard/StatsBar";
 import { BudgetAlerts } from "@/components/dashboard/BudgetAlerts";
 import { SpendingAnomalyAlerts } from "@/components/dashboard/SpendingAnomalyAlerts";
 import { AiSpendingSummary } from "@/components/dashboard/AiSpendingSummary";
+import { DueThisWeek } from "@/components/dashboard/DueThisWeek";
 import { GetStartedCard } from "@/components/dashboard/GetStartedCard";
 import { DemoDataBanner } from "@/components/dashboard/DemoDataBanner";
 import { ChartSkeleton } from "@/components/ui/Skeleton";
@@ -117,6 +118,7 @@ export default function DashboardPage() {
       />
       <div id="budget-alerts"><BudgetAlerts /></div>
       <div id="spending-anomalies"><SpendingAnomalyAlerts /></div>
+      <div id="due-this-week" className="empty:hidden"><DueThisWeek /></div>
       <div id="stat-cards"><StatCards /></div>
       <div id="stats-bar"><StatsBar /></div>
       <div id="recent-transactions" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
