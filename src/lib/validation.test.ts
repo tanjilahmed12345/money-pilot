@@ -227,9 +227,13 @@ describe("budgetSetSchema", () => {
     { category: "" },
     { category: "c".repeat(65) },
     { userId: "x" },
-    { id: UUID },
+    { id: "not-a-uuid" },
+    { id: "" },
   ])("rejects %j", (patch) => {
     expect(ok(budgetSetSchema, { category: "overall", amount: 5, month: "2026-03", ...patch })).toBe(false);
+  });
+  it("accepts an optional client-generated uuid id (used only when the upsert creates)", () => {
+    expect(ok(budgetSetSchema, { id: UUID, category: "overall", amount: 5, month: "2026-03" })).toBe(true);
   });
 });
 

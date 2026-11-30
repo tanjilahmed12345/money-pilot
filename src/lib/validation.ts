@@ -144,8 +144,12 @@ export const categoryUpdateSchema = z
 
 // ─── Budgets ───────────────────────────────────────────────
 
-/** POST /api/budgets is an upsert by (category, month); the client never sends an id. */
+/**
+ * POST /api/budgets is an upsert by (category, month). `id` is the client-generated row id,
+ * used only if the upsert creates (so a later DELETE by that id finds the row).
+ */
 export const budgetSetSchema = z.strictObject({
+  id: uuid.optional(),
   category: categoryRef,
   amount: positiveAmount,
   month: monthString,
@@ -216,6 +220,14 @@ export const savingsGoalUpdateSchema = z
   .strictObject(savingsGoalShape)
   .partial()
   .refine(nonEmpty, NON_EMPTY_MSG);
+
+/**
+ * POST /api/savings-goals/:id/adjust. A signed delta applied atomically on the server so two
+ * tabs cannot overwrite each other's deposits. Zero is a harmless no-op and is allowed.
+ */
+export const savingsGoalAdjustSchema = z.strictObject({
+  delta: z.number().finite().gte(-LIMITS.maxAmount).lte(LIMITS.maxAmount),
+});
 
 // ─── Assets & liabilities ──────────────────────────────────
 

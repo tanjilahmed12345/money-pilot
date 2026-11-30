@@ -21,12 +21,12 @@ export async function POST(req: NextRequest) {
   const [body, bad] = await parseJson(req, budgetSetSchema);
   if (bad) return bad;
 
-  const { category, amount, month } = body;
+  const { id, category, amount, month } = body;
   try {
     const budget = await prisma.budget.upsert({
       where: { userId_category_month: { userId: session.userId, category, month } },
       update: { amount },
-      create: { userId: session.userId, category, amount, month },
+      create: { id, userId: session.userId, category, amount, month },
     });
     return NextResponse.json(budget, { status: 201 });
   } catch (e) {

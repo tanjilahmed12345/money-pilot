@@ -11,16 +11,25 @@ import type {
   LendBorrowTransaction,
 } from "@/types";
 
+import { ApiError } from "@/lib/api-error";
+
+export { ApiError } from "@/lib/api-error";
+
 const BASE = "/api";
+
+// A hung request would block every later write to the same row (the store serialises them),
+// so give up after a minute. The abort surfaces as a network-style failure with a Retry.
+const REQUEST_TIMEOUT_MS = 60_000;
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${url}`, {
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     ...init,
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `API error ${res.status}`);
+    throw new ApiError(res.status, typeof err.error === "string" ? err.error : undefined);
   }
   return res.json();
 }
@@ -116,10 +125,11 @@ export const api = {
   // ─── Budgets ──────────────────────────────────────────────
   budgets: {
     list: () => request<Budget[]>("/budgets"),
-    set: (category: string, amount: number, month: string) =>
+    // `id` is the client-generated row id; the server uses it only when the upsert creates.
+    set: (category: string, amount: number, month: string, id?: string) =>
       request<Budget>("/budgets", {
         method: "POST",
-        body: JSON.stringify({ category, amount, month }),
+        body: JSON.stringify({ id, category, amount, month }),
       }),
     delete: (id: string) =>
       request(`/budgets/${id}`, { method: "DELETE" }),
@@ -167,6 +177,12 @@ export const api = {
       }),
     delete: (id: string) =>
       request(`/savings-goals/${id}`, { method: "DELETE" }),
+    // Atomic server-side increment (clamped at 0); returns the goal with its new savedAmount.
+    adjust: (id: string, delta: number) =>
+      request<SavingsGoal>(`/savings-goals/${id}/adjust`, {
+        method: "POST",
+        body: JSON.stringify({ delta }),
+      }),
   },
 
   // ─── Assets ───────────────────────────────────────────────

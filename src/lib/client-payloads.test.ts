@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
               return async (arg: unknown) => {
                 calls.push({ model, op, arg });
                 if (op === "createMany") return { count: ((arg as { data: unknown[] }).data ?? []).length };
+                if (op === "updateMany") return { count: 1 };
                 return {};
               };
             },
@@ -70,6 +71,7 @@ import * as recRoute from "@/app/api/recurring/route";
 import * as recIdRoute from "@/app/api/recurring/[id]/route";
 import * as goalRoute from "@/app/api/savings-goals/route";
 import * as goalIdRoute from "@/app/api/savings-goals/[id]/route";
+import * as goalAdjustRoute from "@/app/api/savings-goals/[id]/adjust/route";
 import * as assetRoute from "@/app/api/assets/route";
 import * as assetIdRoute from "@/app/api/assets/[id]/route";
 import * as liabRoute from "@/app/api/liabilities/route";
@@ -85,6 +87,7 @@ import * as spendRoute from "@/app/api/spending-summary/route";
 import * as catMerchRoute from "@/app/api/categorize-merchant/route";
 
 import { useStore } from "@/store";
+import { flushMutations, resetMutationState } from "@/store/mutate";
 import { api } from "@/lib/api";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { calcNextDueDate, advanceDueDate } from "@/lib/recurring";
@@ -107,6 +110,7 @@ const ROUTES: [RegExp, Mod, boolean][] = [
   [/^\/api\/budgets$/, budgetRoute as Mod, false],
   [/^\/api\/recurring\/([^/]+)$/, recIdRoute as Mod, true],
   [/^\/api\/recurring$/, recRoute as Mod, false],
+  [/^\/api\/savings-goals\/([^/]+)\/adjust$/, goalAdjustRoute as Mod, true],
   [/^\/api\/savings-goals\/([^/]+)$/, goalIdRoute as Mod, true],
   [/^\/api\/savings-goals$/, goalRoute as Mod, false],
   [/^\/api\/assets\/([^/]+)$/, assetIdRoute as Mod, true],
@@ -165,9 +169,9 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit) {
   return p;
 }
 
-/** Wait for all fire-and-forget store syncs, then return what was sent. */
+/** Wait for every queued store mutation (and its request), then return what was sent. */
 async function settle(): Promise<Captured[]> {
-  await Promise.resolve();
+  await flushMutations();
   while (pending.length) {
     const batch = pending;
     pending = [];
@@ -218,6 +222,7 @@ beforeEach(() => {
   mocks.calls.length = 0;
   captured = [];
   pending = [];
+  resetMutationState();
   mocks.requireAuth.mockResolvedValue([SESSION, null]);
   vi.stubGlobal("fetch", fakeFetch);
   resetStore();
@@ -508,14 +513,15 @@ describe("client payloads: savings goals", () => {
     expectAllAccepted(await settle(), 1);
   });
 
-  it("add funds sends only savedAmount and passes", async () => {
+  it("add funds sends only a delta and passes", async () => {
     store().addSavingsGoal(goalForm({ savedAmount: 100 }) as Omit<SavingsGoal, "id">);
     const g = store().savingsGoals[0];
     await clearSent();
     store().addToSavings(g.id, 250.5);
     const sent = await settle();
     expectAllAccepted(sent, 1);
-    expect(sent[0].body).toEqual({ savedAmount: 350.5 });
+    expect(sent[0].url).toBe(`/api/savings-goals/${g.id}/adjust`);
+    expect(sent[0].body).toEqual({ delta: 250.5 });
   });
 
   it("withdraw (including the clamp to 0) passes", async () => {
@@ -526,7 +532,9 @@ describe("client payloads: savings goals", () => {
     store().withdrawFromSavings(g.id, 10_000);
     const sent = await settle();
     expectAllAccepted(sent, 2);
-    expect(sent[1].body).toEqual({ savedAmount: 0 });
+    // The client sends the requested delta; the server does the clamping.
+    expect(sent.map((c) => c.body)).toEqual([{ delta: -40 }, { delta: -10_000 }]);
+    expect(store().savingsGoals[0].savedAmount).toBe(0);
   });
 
   it("edit (full form payload, goals/page.tsx:135) passes", async () => {
@@ -677,7 +685,7 @@ describe("client payloads: budgets", () => {
     }
     const sent = await settle();
     expectAllAccepted(sent, 3);
-    expect(sent[0].body).toEqual({ category: "cat-food", amount: 1234.56, month: "2026-01" });
+    expect(sent[0].body).toEqual({ id: expect.stringMatching(UUID_RE), category: "cat-food", amount: 1234.56, month: "2026-01" });
   });
 
   it("delete and clear pass", async () => {

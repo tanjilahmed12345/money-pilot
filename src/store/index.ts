@@ -18,11 +18,11 @@ import {
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { api, type RecurringApplyResult } from "@/lib/api";
 import { upsertById } from "@/lib/upsert";
+import { ABSENT, mutate, type Cell, type RollbackContext } from "@/store/mutate";
 
-// Fire-and-forget helper — logs errors but doesn't block the UI
-function sync(fn: () => Promise<unknown>) {
-  fn().catch((err) => console.error("[sync]", err));
-}
+// Every write goes through `mutate` (src/store/mutate.ts): optimistic apply, a serialised remote
+// call per entity, rollback of only the affected row/field on failure, and a
+// "Couldn't save — <action>. Retry?" toast. See that file for the ordering and rollback policy.
 
 interface TransactionSlice {
   transactions: Transaction[];
@@ -46,6 +46,8 @@ interface BudgetSlice {
   setBudget: (category: string, amount: number, month: string) => void;
   deleteBudget: (id: string) => void;
   clearBudgets: () => void;
+  /** Copies every budget of `fromMonth` that `toMonth` lacks, as one write. Returns how many. */
+  copyBudgets: (fromMonth: string, toMonth: string) => number;
 }
 
 interface RecurringSlice {
@@ -129,8 +131,273 @@ type Store = TransactionSlice &
     resetAll: () => void;
   };
 
+// ─── Row helpers (shared by every list slice) ───────────────
+
+type ListSlice =
+  | "transactions"
+  | "categories"
+  | "budgets"
+  | "recurringTransactions"
+  | "savingsGoals"
+  | "assets"
+  | "liabilities"
+  | "lendBorrowTransactions"
+  | "netWorthSnapshots";
+
+type RowOf<K extends ListSlice> = Store[K] extends (infer R)[] ? R : never;
+type AnyRow = Record<string, unknown>;
+
+/** Slices whose newest row is shown first. */
+const PREPEND = new Set<ListSlice>(["transactions", "lendBorrowTransactions"]);
+/** Net-worth snapshots are keyed by month, everything else by id. */
+const ID_FIELD: Partial<Record<ListSlice, string>> = { netWorthSnapshots: "month" };
+
+const LIST_SLICES: ListSlice[] = [
+  "transactions",
+  "categories",
+  "budgets",
+  "recurringTransactions",
+  "savingsGoals",
+  "assets",
+  "liabilities",
+  "netWorthSnapshots",
+  "lendBorrowTransactions",
+];
+
+const idOf = (slice: ListSlice, row: AnyRow) => String(row[ID_FIELD[slice] ?? "id"]);
+const rowKey = (slice: string, id: string) => `${slice}:${id}`;
+
+/** Rows deleted optimistically and not yet confirmed; lets a late field rollback find its row. */
+const tombstones = new Map<string, { row: AnyRow }>();
+
 export const useStore = create<Store>()(
-  (set, get) => ({
+  (set, get) => {
+    const rows = (slice: ListSlice) => get()[slice] as unknown as AnyRow[];
+    const putRows = (slice: ListSlice, next: AnyRow[]) =>
+      set({ [slice]: next } as unknown as Partial<Store>);
+
+    const addRow = <K extends ListSlice>(
+      slice: K,
+      row: RowOf<K>,
+      action: string,
+      remote: () => Promise<unknown>
+    ) => {
+      const r = row as unknown as AnyRow;
+      const id = idOf(slice, r);
+      const rk = rowKey(slice, id);
+      return mutate(() => ({
+        action,
+        keys: [rk],
+        rows: [rk],
+        creates: rk,
+        apply: () => {
+          const rest = rows(slice).filter((x) => idOf(slice, x) !== id);
+          putRows(slice, PREPEND.has(slice) ? [r, ...rest] : [...rest, r]);
+        },
+        // The server never saw this row, so it must not stay in the UI.
+        rollback: () => putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id)),
+        remote,
+      }));
+    };
+
+    const updateRow = <K extends ListSlice>(
+      slice: K,
+      id: string,
+      patch: Partial<RowOf<K>>,
+      action: string,
+      remote: () => Promise<unknown>
+    ) => {
+      const rk = rowKey(slice, id);
+      const fields = Object.keys(patch);
+      return mutate(() => {
+        const cells: Cell[] = fields.map((f) => ({
+          id: `${rk}#${f}`,
+          read: () => {
+            const row = rows(slice).find((x) => idOf(slice, x) === id) ?? tombstones.get(rk)?.row;
+            return row && f in row ? row[f] : ABSENT;
+          },
+          write: (v) => {
+            const withField = (row: AnyRow): AnyRow => {
+              const next = { ...row };
+              if (v === ABSENT) delete next[f];
+              else next[f] = v;
+              return next;
+            };
+            const list = rows(slice);
+            if (list.some((x) => idOf(slice, x) === id)) {
+              putRows(slice, list.map((x) => (idOf(slice, x) === id ? withField(x) : x)));
+            } else {
+              const t = tombstones.get(rk);
+              if (t) t.row = withField(t.row);
+            }
+          },
+        }));
+        return {
+          action,
+          keys: [rk],
+          rows: [rk],
+          cells,
+          apply: () =>
+            putRows(
+              slice,
+              rows(slice).map((x) => (idOf(slice, x) === id ? { ...x, ...(patch as AnyRow) } : x))
+            ),
+          remote,
+        };
+      });
+    };
+
+    const removeRow = (slice: ListSlice, id: string, action: string, remote: () => Promise<unknown>) => {
+      const rk = rowKey(slice, id);
+      return mutate(() => {
+        const list = rows(slice);
+        const idx = list.findIndex((x) => idOf(slice, x) === id);
+        const row = idx >= 0 ? list[idx] : undefined;
+        return {
+          action,
+          keys: [rk],
+          rows: [rk],
+          apply: () => {
+            if (row) tombstones.set(rk, { row });
+            putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
+          },
+          rollback: () => {
+            const restored = tombstones.get(rk)?.row;
+            tombstones.delete(rk);
+            if (!restored) return;
+            const current = rows(slice);
+            if (current.some((x) => idOf(slice, x) === id)) return;
+            const next = [...current];
+            next.splice(Math.min(idx, next.length), 0, restored);
+            putRows(slice, next);
+          },
+          remote,
+          cleanup: () => {
+            tombstones.delete(rk);
+          },
+        };
+      });
+    };
+
+    /**
+     * Undo of a bulk list change. Rows that existed before come back unless a newer mutation
+     * touched them (then the current state wins); rows the bulk op introduced go away; rows
+     * added by newer mutations stay.
+     */
+    const rollbackReplace = (
+      slice: ListSlice,
+      before: AnyRow[],
+      applied: AnyRow[],
+      ctx: RollbackContext
+    ) => {
+      const beforeIds = new Set(before.map((r) => idOf(slice, r)));
+      const appliedIds = new Set(applied.map((r) => idOf(slice, r)));
+      const current = rows(slice);
+      const currentById = new Map(current.map((r) => [idOf(slice, r), r]));
+      const restored = before.flatMap((r) => {
+        const id = idOf(slice, r);
+        if (ctx.isLatestOnRow(rowKey(slice, id))) return [r];
+        const c = currentById.get(id);
+        return c ? [c] : [];
+      });
+      const newer = current.filter((r) => {
+        const id = idOf(slice, r);
+        return !beforeIds.has(id) && !appliedIds.has(id);
+      });
+      putRows(slice, PREPEND.has(slice) ? [...newer, ...restored] : [...restored, ...newer]);
+    };
+
+    /** Bulk change of one list: `replace` swaps the whole slice, `prepend` adds rows on top. */
+    const bulkList = (
+      slice: ListSlice,
+      applied: AnyRow[],
+      mode: "replace" | "prepend",
+      action: string,
+      remote: () => Promise<unknown>
+    ) =>
+      mutate(() => {
+        const before = [...rows(slice)];
+        const touchedIds = new Set([...before, ...applied].map((r) => idOf(slice, r)));
+        return {
+          action,
+          bulk: [slice],
+          rows: [...touchedIds].map((id) => rowKey(slice, id)),
+          apply: () =>
+            putRows(slice, mode === "replace" ? applied : [...applied, ...rows(slice)]),
+          rollback: (ctx) => rollbackReplace(slice, mode === "replace" ? before : [], applied, ctx),
+          remote,
+        };
+      });
+
+    const settingCells = (fields: string[]): Cell[] =>
+      fields.map((f) => ({
+        id: `settings#${f}`,
+        read: () => (get().settings as unknown as AnyRow)[f],
+        write: (v) => set((s) => ({ settings: { ...s.settings, [f]: v } })),
+      }));
+
+    const merchantCell = (key: string): Cell => ({
+      id: `merchantMap#${key}`,
+      read: () => (key in get().merchantMap ? get().merchantMap[key] : ABSENT),
+      write: (v) =>
+        set((s) => {
+          const next = { ...s.merchantMap };
+          if (v === ABSENT) delete next[key];
+          else next[key] = v as string;
+          return { merchantMap: next };
+        }),
+    });
+
+    const aiSummaryCell: Cell = {
+      id: "aiSummary",
+      read: () => get().aiSummary,
+      write: (v) => set({ aiSummary: v as Store["aiSummary"] }),
+    };
+
+    /** Savings add/withdraw: a delta applied on the server, undone locally by its inverse. */
+    const adjustSavings = (id: string, delta: number, action: string) => {
+      if (!Number.isFinite(delta)) return;
+      const rk = rowKey("savingsGoals", id);
+      mutate(() => {
+        let applied = 0;
+        return {
+          action,
+          keys: [rk],
+          rows: [rk],
+          apply: () =>
+            set((state) => ({
+              savingsGoals: state.savingsGoals.map((g) => {
+                if (g.id !== id) return g;
+                const next = Math.max(0, g.savedAmount + delta);
+                applied = next - g.savedAmount;
+                return { ...g, savedAmount: next };
+              }),
+            })),
+          rollback: () =>
+            set((state) => ({
+              savingsGoals: state.savingsGoals.map((g) =>
+                g.id === id ? { ...g, savedAmount: Math.max(0, g.savedAmount - applied) } : g
+              ),
+            })),
+          // The client sends the requested delta, not its own clamped result, so the server
+          // stays the arbiter (another tab may have changed the balance).
+          remote: () => api.savingsGoals.adjust(id, delta),
+          onSuccess: (result, ctx) => {
+            const saved = (result as { savedAmount?: unknown } | null)?.savedAmount;
+            // Adopt the server's balance only when nothing newer is in flight for this goal.
+            if (typeof saved === "number" && Number.isFinite(saved) && ctx.idle(rk)) {
+              set((state) => ({
+                savingsGoals: state.savingsGoals.map((g) =>
+                  g.id === id ? { ...g, savedAmount: saved } : g
+                ),
+              }));
+            }
+          },
+        };
+      });
+    };
+
+    return {
     // ─── DB Hydration ───────────────────────────────────────
     _dbHydrated: false,
     _hydrationError: null,
@@ -170,167 +437,149 @@ export const useStore = create<Store>()(
     // ─── Transactions ──────────────────────────────────────
     transactions: [],
     addTransaction: (t) => {
-      const id = crypto.randomUUID();
-      const tx = { ...t, id };
-      set((state) => ({ transactions: [tx, ...state.transactions] }));
-      sync(() => api.transactions.create(tx));
+      const tx = { ...t, id: crypto.randomUUID() };
+      addRow("transactions", tx, "add transaction", () => api.transactions.create(tx));
     },
     updateTransaction: (id, updates) => {
-      set((state) => ({
-        transactions: state.transactions.map((t) =>
-          t.id === id ? { ...t, ...updates } : t
-        ),
-      }));
-      sync(() => api.transactions.update(id, updates));
+      updateRow("transactions", id, updates, "update transaction", () =>
+        api.transactions.update(id, updates)
+      );
     },
     deleteTransaction: (id) => {
-      set((state) => ({
-        transactions: state.transactions.filter((t) => t.id !== id),
-      }));
-      sync(() => api.transactions.delete(id));
+      removeRow("transactions", id, "delete transaction", () => api.transactions.delete(id));
     },
     clearTransactions: () => {
-      set({ transactions: [] });
-      sync(() => api.transactions.clear());
+      bulkList("transactions", [], "replace", "clear all transactions", () => api.transactions.clear());
     },
     importTransactions: (transactions) => {
-      set((state) => ({
-        transactions: [...transactions, ...state.transactions],
-      }));
-      sync(() => api.transactions.import(transactions));
+      bulkList(
+        "transactions",
+        transactions as unknown as AnyRow[],
+        "prepend",
+        "import transactions",
+        () => api.transactions.import(transactions)
+      );
     },
 
     // ─── Categories ────────────────────────────────────────
     // Loading placeholder only (same ids as the rows the server seeds); replaced by hydrateFromDb.
     categories: DEFAULT_CATEGORIES,
     addCategory: (c) => {
-      const id = crypto.randomUUID();
-      const cat = { ...c, id };
-      set((state) => ({ categories: [...state.categories, cat] }));
-      sync(() => api.categories.create(cat));
+      const cat = { ...c, id: crypto.randomUUID() };
+      addRow("categories", cat, "add category", () => api.categories.create(cat));
     },
     updateCategory: (id, updates) => {
-      set((state) => ({
-        categories: state.categories.map((c) =>
-          c.id === id ? { ...c, ...updates } : c
-        ),
-      }));
-      sync(() => api.categories.update(id, updates));
+      updateRow("categories", id, updates, "update category", () => api.categories.update(id, updates));
     },
     deleteCategory: (id) => {
-      set((state) => ({
-        categories: state.categories.filter((c) => c.id !== id),
-      }));
-      sync(() => api.categories.delete(id));
+      removeRow("categories", id, "delete category", () => api.categories.delete(id));
     },
     resetCategories: () => {
-      set({ categories: DEFAULT_CATEGORIES });
-      sync(() => api.categories.reset());
+      bulkList(
+        "categories",
+        DEFAULT_CATEGORIES as unknown as AnyRow[],
+        "replace",
+        "reset categories",
+        () => api.categories.reset()
+      );
     },
 
     // ─── Budgets ───────────────────────────────────────────
     budgets: [],
     setBudget: (category, amount, month) => {
-      set((state) => {
-        const existing = state.budgets.find(
-          (b) => b.category === category && b.month === month
+      const existing = get().budgets.find((b) => b.category === category && b.month === month);
+      if (existing) {
+        // The server call is an upsert by (category, month), so it is idempotent.
+        updateRow("budgets", existing.id, { amount }, "set budget", () =>
+          api.budgets.set(category, amount, month, existing.id)
         );
-        if (existing) {
-          return {
-            budgets: state.budgets.map((b) =>
-              b.id === existing.id ? { ...b, amount } : b
-            ),
-          };
-        }
-        return {
-          budgets: [...state.budgets, { id: crypto.randomUUID(), category, amount, month }],
-        };
-      });
-      sync(() => api.budgets.set(category, amount, month));
+        return;
+      }
+      const budget: Budget = { id: crypto.randomUUID(), category, amount, month };
+      addRow("budgets", budget, "set budget", () =>
+        api.budgets.set(category, amount, month, budget.id)
+      );
     },
     deleteBudget: (id) => {
-      set((state) => ({
-        budgets: state.budgets.filter((b) => b.id !== id),
-      }));
-      sync(() => api.budgets.delete(id));
+      removeRow("budgets", id, "delete budget", () => api.budgets.delete(id));
     },
     clearBudgets: () => {
-      set({ budgets: [] });
-      sync(() => api.budgets.clear());
+      bulkList("budgets", [], "replace", "clear budgets", () => api.budgets.clear());
+    },
+    copyBudgets: (fromMonth, toMonth) => {
+      const { budgets } = get();
+      const have = new Set(budgets.filter((b) => b.month === toMonth).map((b) => b.category));
+      // Ids are fixed once so a Retry recreates the same rows instead of minting new ones.
+      const additions: Budget[] = budgets
+        .filter((b) => b.month === fromMonth && !have.has(b.category))
+        .map((b) => ({ id: crypto.randomUUID(), category: b.category, amount: b.amount, month: toMonth }));
+      if (additions.length === 0) return 0;
+
+      mutate(() => {
+        const present = new Set(
+          get().budgets.filter((b) => b.month === toMonth).map((b) => b.category)
+        );
+        const todo = additions.filter((b) => !present.has(b.category));
+        const confirmed = new Set<string>();
+        return {
+          action: "copy budgets",
+          keys: todo.map((b) => rowKey("budgets", b.id)),
+          rows: todo.map((b) => rowKey("budgets", b.id)),
+          apply: () => set((state) => ({ budgets: [...state.budgets, ...todo] })),
+          // Keep the rows the server already confirmed; drop the rest.
+          rollback: () => {
+            const drop = new Set(todo.filter((b) => !confirmed.has(b.id)).map((b) => b.id));
+            set((state) => ({ budgets: state.budgets.filter((b) => !drop.has(b.id)) }));
+          },
+          remote: async () => {
+            for (const b of todo) {
+              await api.budgets.set(b.category, b.amount, b.month, b.id);
+              confirmed.add(b.id);
+            }
+          },
+        };
+      });
+      return additions.length;
     },
 
     // ─── Recurring Transactions ────────────────────────────
     recurringTransactions: [],
     addRecurring: (r) => {
-      const id = crypto.randomUUID();
-      const rec = { ...r, id };
-      set((state) => ({
-        recurringTransactions: [...state.recurringTransactions, rec],
-      }));
-      sync(() => api.recurring.create(rec));
+      const rec = { ...r, id: crypto.randomUUID() };
+      addRow("recurringTransactions", rec, "add recurring transaction", () => api.recurring.create(rec));
     },
     updateRecurring: (id, updates) => {
-      set((state) => ({
-        recurringTransactions: state.recurringTransactions.map((r) =>
-          r.id === id ? { ...r, ...updates } : r
-        ),
-      }));
-      sync(() => api.recurring.update(id, updates));
+      updateRow("recurringTransactions", id, updates, "update recurring transaction", () =>
+        api.recurring.update(id, updates)
+      );
     },
     deleteRecurring: (id) => {
-      set((state) => ({
-        recurringTransactions: state.recurringTransactions.filter(
-          (r) => r.id !== id
-        ),
-      }));
-      sync(() => api.recurring.delete(id));
+      removeRow("recurringTransactions", id, "delete recurring transaction", () =>
+        api.recurring.delete(id)
+      );
     },
 
     // ─── Savings Goals ─────────────────────────────────────
     savingsGoals: [],
     addSavingsGoal: (g) => {
-      const id = crypto.randomUUID();
-      const goal = { ...g, id };
-      set((state) => ({
-        savingsGoals: [...state.savingsGoals, goal],
-      }));
-      sync(() => api.savingsGoals.create(goal));
+      const goal = { ...g, id: crypto.randomUUID() };
+      addRow("savingsGoals", goal, "add savings goal", () => api.savingsGoals.create(goal));
     },
     updateSavingsGoal: (id, updates) => {
-      set((state) => ({
-        savingsGoals: state.savingsGoals.map((g) =>
-          g.id === id ? { ...g, ...updates } : g
-        ),
-      }));
-      sync(() => api.savingsGoals.update(id, updates));
+      updateRow("savingsGoals", id, updates, "update savings goal", () =>
+        api.savingsGoals.update(id, updates)
+      );
     },
     deleteSavingsGoal: (id) => {
-      set((state) => ({
-        savingsGoals: state.savingsGoals.filter((g) => g.id !== id),
-      }));
-      sync(() => api.savingsGoals.delete(id));
+      removeRow("savingsGoals", id, "delete savings goal", () => api.savingsGoals.delete(id));
     },
     addToSavings: (id, amount) => {
-      const goal = get().savingsGoals.find((g) => g.id === id);
-      if (!goal) return;
-      const newAmount = goal.savedAmount + amount;
-      set((state) => ({
-        savingsGoals: state.savingsGoals.map((g) =>
-          g.id === id ? { ...g, savedAmount: newAmount } : g
-        ),
-      }));
-      sync(() => api.savingsGoals.update(id, { savedAmount: newAmount }));
+      if (!get().savingsGoals.some((g) => g.id === id)) return;
+      adjustSavings(id, amount, "add funds to savings goal");
     },
     withdrawFromSavings: (id, amount) => {
-      const goal = get().savingsGoals.find((g) => g.id === id);
-      if (!goal) return;
-      const newAmount = Math.max(0, goal.savedAmount - amount);
-      set((state) => ({
-        savingsGoals: state.savingsGoals.map((g) =>
-          g.id === id ? { ...g, savedAmount: newAmount } : g
-        ),
-      }));
-      sync(() => api.savingsGoals.update(id, { savedAmount: newAmount }));
+      if (!get().savingsGoals.some((g) => g.id === id)) return;
+      adjustSavings(id, -amount, "withdraw from savings goal");
     },
 
     // ─── Net Worth ─────────────────────────────────────────
@@ -338,161 +587,209 @@ export const useStore = create<Store>()(
     liabilities: [],
     netWorthSnapshots: [],
     addAsset: (a) => {
-      const id = crypto.randomUUID();
-      const asset = { ...a, id };
-      set((state) => ({ assets: [...state.assets, asset] }));
-      sync(() => api.assets.create(asset));
+      const asset = { ...a, id: crypto.randomUUID() };
+      addRow("assets", asset, "add asset", () => api.assets.create(asset));
     },
     updateAsset: (id, updates) => {
-      set((state) => ({
-        assets: state.assets.map((a) =>
-          a.id === id ? { ...a, ...updates } : a
-        ),
-      }));
-      sync(() => api.assets.update(id, updates));
+      updateRow("assets", id, updates, "update asset", () => api.assets.update(id, updates));
     },
     deleteAsset: (id) => {
-      set((state) => ({
-        assets: state.assets.filter((a) => a.id !== id),
-      }));
-      sync(() => api.assets.delete(id));
+      removeRow("assets", id, "delete asset", () => api.assets.delete(id));
     },
     addLiability: (l) => {
-      const id = crypto.randomUUID();
-      const liability = { ...l, id };
-      set((state) => ({ liabilities: [...state.liabilities, liability] }));
-      sync(() => api.liabilities.create(liability));
+      const liability = { ...l, id: crypto.randomUUID() };
+      addRow("liabilities", liability, "add liability", () => api.liabilities.create(liability));
     },
     updateLiability: (id, updates) => {
-      set((state) => ({
-        liabilities: state.liabilities.map((l) =>
-          l.id === id ? { ...l, ...updates } : l
-        ),
-      }));
-      sync(() => api.liabilities.update(id, updates));
+      updateRow("liabilities", id, updates, "update liability", () =>
+        api.liabilities.update(id, updates)
+      );
     },
     deleteLiability: (id) => {
-      set((state) => ({
-        liabilities: state.liabilities.filter((l) => l.id !== id),
-      }));
-      sync(() => api.liabilities.delete(id));
+      removeRow("liabilities", id, "delete liability", () => api.liabilities.delete(id));
     },
     takeSnapshot: (month) => {
       const state = get();
       const totalAssets = state.assets.reduce((s, a) => s + a.amount, 0);
-      const totalLiabilities = state.liabilities.reduce(
-        (s, l) => s + l.amount,
-        0
-      );
+      const totalLiabilities = state.liabilities.reduce((s, l) => s + l.amount, 0);
       const snapshot: NetWorthSnapshot = {
         month,
         assets: totalAssets,
         liabilities: totalLiabilities,
         netWorth: totalAssets - totalLiabilities,
       };
-      set((state) => {
-        const existing = state.netWorthSnapshots.findIndex(
-          (s) => s.month === month
-        );
-        if (existing >= 0) {
-          const updated = [...state.netWorthSnapshots];
-          updated[existing] = snapshot;
-          return { netWorthSnapshots: updated };
-        }
+      const rk = rowKey("netWorthSnapshots", month);
+      mutate(() => {
+        const before = get().netWorthSnapshots.find((s) => s.month === month);
         return {
-          netWorthSnapshots: [...state.netWorthSnapshots, snapshot].sort(
-            (a, b) => a.month.localeCompare(b.month)
-          ),
+          action: "save net worth snapshot",
+          keys: [rk],
+          rows: [rk],
+          apply: () =>
+            set((s) => ({
+              netWorthSnapshots: [...s.netWorthSnapshots.filter((x) => x.month !== month), snapshot].sort(
+                (a, b) => a.month.localeCompare(b.month)
+              ),
+            })),
+          rollback: (ctx) => {
+            if (!ctx.isLatestOnRow(rk)) return;
+            set((s) => {
+              const rest = s.netWorthSnapshots.filter((x) => x.month !== month);
+              return {
+                netWorthSnapshots: (before ? [...rest, before] : rest).sort((a, b) =>
+                  a.month.localeCompare(b.month)
+                ),
+              };
+            });
+          },
+          remote: () => api.netWorthSnapshots.take(snapshot),
         };
       });
-      sync(() => api.netWorthSnapshots.take(snapshot));
     },
 
     // ─── Merchant Map ──────────────────────────────────────
     merchantMap: {},
     setMerchantCategory: (merchant, categoryId) => {
       const key = merchant.toLowerCase().trim();
-      set((state) => ({
-        merchantMap: { ...state.merchantMap, [key]: categoryId },
+      mutate(() => ({
+        action: "save merchant category",
+        keys: [rowKey("merchantMap", key)],
+        cells: [merchantCell(key)],
+        apply: () => set((state) => ({ merchantMap: { ...state.merchantMap, [key]: categoryId } })),
+        remote: () => api.merchantMap.set(merchant, categoryId),
       }));
-      sync(() => api.merchantMap.set(merchant, categoryId));
     },
     deleteMerchantMapping: (merchant) => {
       const key = merchant.toLowerCase().trim();
-      set((state) => {
-        const next = { ...state.merchantMap };
-        delete next[key];
-        return { merchantMap: next };
-      });
-      sync(() => api.merchantMap.delete(merchant));
+      mutate(() => ({
+        action: "remove merchant category",
+        keys: [rowKey("merchantMap", key)],
+        cells: [merchantCell(key)],
+        apply: () =>
+          set((state) => {
+            const next = { ...state.merchantMap };
+            delete next[key];
+            return { merchantMap: next };
+          }),
+        remote: () => api.merchantMap.delete(merchant),
+      }));
     },
 
     // ─── AI Summary ────────────────────────────────────────
     aiSummary: null,
     setAiSummary: (summary) => {
-      set({ aiSummary: summary });
-      sync(() => api.aiSummary.save(summary));
+      mutate(() => ({
+        action: "save AI summary",
+        keys: [rowKey("aiSummary", "main")],
+        cells: [aiSummaryCell],
+        apply: () => set({ aiSummary: summary }),
+        remote: () => api.aiSummary.save(summary),
+      }));
     },
     clearAiSummary: () => {
-      set({ aiSummary: null });
-      sync(() => api.aiSummary.clear());
+      mutate(() => ({
+        action: "clear AI summary",
+        keys: [rowKey("aiSummary", "main")],
+        cells: [aiSummaryCell],
+        apply: () => set({ aiSummary: null }),
+        remote: () => api.aiSummary.clear(),
+      }));
     },
 
     // ─── Lend & Borrow ─────────────────────────────────────
     lendBorrowTransactions: [],
     addLendBorrow: (t) => {
-      const id = crypto.randomUUID();
-      const item = { ...t, id };
-      set((state) => ({ lendBorrowTransactions: [item, ...state.lendBorrowTransactions] }));
-      sync(() => api.lendBorrow.create(item));
+      const item = { ...t, id: crypto.randomUUID() };
+      addRow("lendBorrowTransactions", item, "add lend/borrow entry", () => api.lendBorrow.create(item));
     },
     updateLendBorrow: (id, updates) => {
-      set((state) => ({
-        lendBorrowTransactions: state.lendBorrowTransactions.map((t) =>
-          t.id === id ? { ...t, ...updates } : t
-        ),
-      }));
-      sync(() => api.lendBorrow.update(id, updates));
+      updateRow("lendBorrowTransactions", id, updates, "update lend/borrow entry", () =>
+        api.lendBorrow.update(id, updates)
+      );
     },
     deleteLendBorrow: (id) => {
-      set((state) => ({
-        lendBorrowTransactions: state.lendBorrowTransactions.filter((t) => t.id !== id),
-      }));
-      sync(() => api.lendBorrow.delete(id));
+      removeRow("lendBorrowTransactions", id, "delete lend/borrow entry", () =>
+        api.lendBorrow.delete(id)
+      );
     },
 
     // ─── Settings ──────────────────────────────────────────
     settings: DEFAULT_SETTINGS,
     setTheme: (theme) => {
-      set((state) => ({ settings: { ...state.settings, theme } }));
-      sync(() => api.settings.update({ theme }));
+      mutate(() => ({
+        action: "save theme",
+        keys: [rowKey("settings", "main")],
+        cells: settingCells(["theme"]),
+        apply: () => set((state) => ({ settings: { ...state.settings, theme } })),
+        remote: () => api.settings.update({ theme }),
+      }));
     },
     setCurrency: (currency) => {
-      set((state) => ({ settings: { ...state.settings, currency } }));
-      sync(() => api.settings.update({ currency }));
+      mutate(() => ({
+        action: "save currency",
+        keys: [rowKey("settings", "main")],
+        cells: settingCells(["currency"]),
+        apply: () => set((state) => ({ settings: { ...state.settings, currency } })),
+        remote: () => api.settings.update({ currency }),
+      }));
     },
     resetSettings: () => {
-      set({ settings: DEFAULT_SETTINGS });
-      sync(() => api.settings.update(DEFAULT_SETTINGS));
+      mutate(() => ({
+        action: "reset settings",
+        keys: [rowKey("settings", "main")],
+        cells: settingCells(Object.keys(DEFAULT_SETTINGS)),
+        apply: () => set({ settings: DEFAULT_SETTINGS }),
+        remote: () => api.settings.update(DEFAULT_SETTINGS),
+      }));
     },
 
     // ─── Reset All ─────────────────────────────────────────
     resetAll: () => {
-      set({
-        transactions: [],
-        categories: DEFAULT_CATEGORIES,
-        budgets: [],
-        recurringTransactions: [],
-        savingsGoals: [],
-        assets: [],
-        liabilities: [],
-        netWorthSnapshots: [],
-        merchantMap: {},
-        aiSummary: null,
-        lendBorrowTransactions: [],
-        settings: DEFAULT_SETTINGS,
+      mutate(() => {
+        const state = get();
+        const before = Object.fromEntries(LIST_SLICES.map((s) => [s, [...rows(s)]])) as Record<
+          ListSlice,
+          AnyRow[]
+        >;
+        const applied = Object.fromEntries(LIST_SLICES.map((s) => [s, [] as AnyRow[]])) as Record<
+          ListSlice,
+          AnyRow[]
+        >;
+        applied.categories = DEFAULT_CATEGORIES as unknown as AnyRow[];
+        const touchedRows = LIST_SLICES.flatMap((s) =>
+          [...before[s], ...applied[s]].map((r) => rowKey(s, idOf(s, r)))
+        );
+        return {
+          action: "reset all data",
+          bulk: [...LIST_SLICES, "merchantMap", "settings", "aiSummary"],
+          rows: touchedRows,
+          cells: [
+            ...Object.keys(state.merchantMap).map(merchantCell),
+            ...settingCells(Object.keys(DEFAULT_SETTINGS)),
+            aiSummaryCell,
+          ],
+          apply: () =>
+            set({
+              transactions: [],
+              categories: DEFAULT_CATEGORIES,
+              budgets: [],
+              recurringTransactions: [],
+              savingsGoals: [],
+              assets: [],
+              liabilities: [],
+              netWorthSnapshots: [],
+              merchantMap: {},
+              aiSummary: null,
+              lendBorrowTransactions: [],
+              settings: DEFAULT_SETTINGS,
+            }),
+          rollback: (ctx) => {
+            for (const s of LIST_SLICES) rollbackReplace(s, before[s], applied[s], ctx);
+          },
+          remote: () => api.resetAll(),
+        };
       });
-      sync(() => api.resetAll());
     },
-  })
+    };
+  }
 );

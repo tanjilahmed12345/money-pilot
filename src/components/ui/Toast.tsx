@@ -2,14 +2,19 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-
-type ToastType = "success" | "error" | "info";
+import { subscribeToasts, type ToastAction, type ToastEvent, type ToastType } from "@/lib/toast-bus";
 
 interface Toast {
   id: string;
   message: string;
   type: ToastType;
+  action?: ToastAction;
+  /** ms before auto-dismiss */
+  duration: number;
 }
+
+const DEFAULT_DURATION = 2700;
+const ACTION_DURATION = 10_000;
 
 interface ToastContextValue {
   toast: (message: string, type?: ToastType) => void;
@@ -40,9 +45,9 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: (id: string) =
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null);
 
   useEffect(() => {
-    timerRef.current = setTimeout(() => setExiting(true), 2700);
+    timerRef.current = setTimeout(() => setExiting(true), toast.duration);
     return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, []);
+  }, [toast.duration]);
 
   useEffect(() => {
     if (exiting) {
@@ -67,7 +72,21 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: (id: string) =
         {TOAST_ICONS[toast.type]}
       </span>
       <p className="text-sm text-[var(--card-foreground)] flex-1">{toast.message}</p>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            setExiting(true);
+          }}
+          className="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-[var(--primary)] hover:bg-[var(--muted)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button
+        type="button"
+        aria-label="Dismiss notification"
         onClick={() => setExiting(true)}
         className="shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
       >
@@ -89,17 +108,40 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const toast = useCallback((message: string, type: ToastType = "success") => {
+  const push = useCallback((event: ToastEvent) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    const toast: Toast = {
+      id,
+      message: event.message,
+      type: event.type ?? "success",
+      action: event.action,
+      duration: event.duration ?? (event.action ? ACTION_DURATION : DEFAULT_DURATION),
+    };
+    setToasts((prev) => [...prev, toast]);
   }, []);
+
+  const toast = useCallback(
+    (message: string, type: ToastType = "success") => push({ message, type }),
+    [push]
+  );
+
+  // Toasts raised outside React (store write failures) arrive through the bus; events emitted
+  // before this mounted are flushed on subscribe.
+  useEffect(() => subscribeToasts(push), [push]);
 
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
       {mounted &&
         createPortal(
-          <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]">
+          // One live region that exists before any toast is added, so screen readers announce
+          // each new message (polite: it waits for the user to finish what they are hearing).
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="false"
+            className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]"
+          >
             {toasts.map((t) => (
               <ToastItem key={t.id} toast={t} onRemove={removeToast} />
             ))}
