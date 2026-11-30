@@ -40,7 +40,7 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 PLANNED Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
 - T34 PLANNED Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
-- T35 IN_PROGRESS app/error.tsx, per-page skeletons, Calendar/Reports empty states.
+- T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
 - T36 DONE README rewrite (Postgres, JWT, Groq, setup).
 
 ## Phase 4 — Features (owner to choose)
