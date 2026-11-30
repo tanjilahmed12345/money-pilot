@@ -1,6 +1,5 @@
 import Papa from "papaparse";
 import { Transaction, TransactionType, Category } from "@/types";
-import { v4 as uuidv4 } from "uuid";
 import { matchCategory } from "./auto-categorize";
 
 export interface CsvRow {
@@ -112,7 +111,7 @@ export function parseCsv(
           const key = `${date}|${amountNum}|${description.toLowerCase()}`;
 
           rows.push({
-            id: uuidv4(),
+            id: crypto.randomUUID(),
             date,
             description,
             amount: amountNum,

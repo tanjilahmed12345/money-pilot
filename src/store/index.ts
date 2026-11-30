@@ -1,7 +1,6 @@
 "use client";
 
 import { create } from "zustand";
-import { v4 as uuidv4 } from "uuid";
 import {
   Transaction,
   Category,
@@ -161,7 +160,7 @@ export const useStore = create<Store>()(
     // ─── Transactions ──────────────────────────────────────
     transactions: [],
     addTransaction: (t) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const tx = { ...t, id };
       set((state) => ({ transactions: [tx, ...state.transactions] }));
       sync(() => api.transactions.create(tx));
@@ -194,7 +193,7 @@ export const useStore = create<Store>()(
     // ─── Categories ────────────────────────────────────────
     categories: DEFAULT_CATEGORIES,
     addCategory: (c) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const cat = { ...c, id };
       set((state) => ({ categories: [...state.categories, cat] }));
       sync(() => api.categories.create(cat));
@@ -233,7 +232,7 @@ export const useStore = create<Store>()(
           };
         }
         return {
-          budgets: [...state.budgets, { id: uuidv4(), category, amount, month }],
+          budgets: [...state.budgets, { id: crypto.randomUUID(), category, amount, month }],
         };
       });
       sync(() => api.budgets.set(category, amount, month));
@@ -252,7 +251,7 @@ export const useStore = create<Store>()(
     // ─── Recurring Transactions ────────────────────────────
     recurringTransactions: [],
     addRecurring: (r) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const rec = { ...r, id };
       set((state) => ({
         recurringTransactions: [...state.recurringTransactions, rec],
@@ -279,7 +278,7 @@ export const useStore = create<Store>()(
     // ─── Savings Goals ─────────────────────────────────────
     savingsGoals: [],
     addSavingsGoal: (g) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const goal = { ...g, id };
       set((state) => ({
         savingsGoals: [...state.savingsGoals, goal],
@@ -328,7 +327,7 @@ export const useStore = create<Store>()(
     liabilities: [],
     netWorthSnapshots: [],
     addAsset: (a) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const asset = { ...a, id };
       set((state) => ({ assets: [...state.assets, asset] }));
       sync(() => api.assets.create(asset));
@@ -348,7 +347,7 @@ export const useStore = create<Store>()(
       sync(() => api.assets.delete(id));
     },
     addLiability: (l) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const liability = { ...l, id };
       set((state) => ({ liabilities: [...state.liabilities, liability] }));
       sync(() => api.liabilities.create(liability));
@@ -431,7 +430,7 @@ export const useStore = create<Store>()(
     // ─── Lend & Borrow ─────────────────────────────────────
     lendBorrowTransactions: [],
     addLendBorrow: (t) => {
-      const id = uuidv4();
+      const id = crypto.randomUUID();
       const item = { ...t, id };
       set((state) => ({ lendBorrowTransactions: [item, ...state.lendBorrowTransactions] }));
       sync(() => api.lendBorrow.create(item));

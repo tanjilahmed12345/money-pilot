@@ -1,0 +1,44 @@
+# MoneyPilot task queue
+
+Source: full audit, 2026-11-30 (security, architecture, UX). Statuses: PLANNED, IN_PROGRESS, IN_REVIEW, DONE, BLOCKED.
+Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted push and deploy authority 2026-11-30).
+
+## Owner decisions (2026-11-30)
+- Scope: run every phase, 0–4.
+- Password reset: hide "Forgot password" for now (no email provider). T13 becomes "remove the hole and hide the UI".
+- DB migrations: the owner runs `npx prisma migrate deploy` against the live database. Any task that changes the schema commits its migration, but the code that depends on it is pushed only after the owner confirms the migration ran. Batch schema changes so the owner runs as few migrations as possible.
+
+## Phase 0 — Foundation (enables safe change)
+- T01 DONE Tooling: flat eslint.config.mjs; Vitest; npm scripts `test`, `typecheck`; untrack tsconfig.tsbuildinfo; remove unused html2canvas and @types/html2canvas; swap uuid for crypto.randomUUID.
+- T02 PLANNED Prisma migration for LendBorrowTransaction (missing from prisma/migrations, so a fresh `migrate deploy` DB 500s on /api/data). Fix or remove the broken seed.ts. Use migrations only.
+- T03 PLANNED `todayLocal()` / local month helpers replacing all `toISOString().split("T")[0]` (wrong day 00:00–06:00 in BD). Fix UTC parse of "YYYY-MM-DD". Unit tests.
+
+## Phase 1 — Security & data integrity (Critical/High)
+- T10 PLANNED Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` ignored.
+- T11 PLANNED Per-user category ids. Seed defaults on register. Make /api/reset and /api/categories/reset transactional and collision-free. Today the second user to reset loses all categories.
+- T12 PLANNED Auth hardening: rate limits on login, register, forgot-password and AI routes. Password minimum 8. Normalise email. Constant-time login. Pin JWT alg and require a secret of at least 32 bytes. tokenVersion so reset and logout revoke sessions. /api returns 401 JSON, not a redirect. Fix the middleware's `includes(".")` bypass.
+- T13 PLANNED Password reset: remove the token log and the token in the response. Store a hashed token. Real email link plus a reset page (needs an email provider; owner decision). Until then, hide "Forgot password".
+- T14 PLANNED AI routes: requireAuth, input caps, generic errors, privacy note that data goes to Groq.
+- T15 PLANNED CSV export escaping and formula-injection guard. Security headers (CSP with nonce, frame-ancestors, HSTS, nosniff, Referrer-Policy).
+
+## Phase 2 — Correctness & reliability
+- T20 PLANNED Store `mutate()` helper: optimistic update with rollback and a "not saved, retry" toast. Savings sends deltas.
+- T21 PLANNED Recurring auto-apply as an idempotent server endpoint: catch up on overdue periods, keep month-end dates stable, make it atomic.
+- T22 PLANNED Lend/borrow ↔ transaction linked by FK (`lendBorrowId`), not a notes string. Cascading edit and delete.
+- T23 PLANNED Schema: user relations with onDelete Cascade; category FKs with SetNull; `@@index([userId, date])`; money as Decimal(14,2) (migration with data copy).
+- T24 PLANNED Anomaly detection: need 2+ prior months and a minimum floor; exclude transfers and lend/borrow. Net-worth snapshots server-side. Budget month picker.
+
+## Phase 3 — UX
+- T30 PLANNED Confirm dialog plus Undo on every delete; category-in-use guard; typed RESET.
+- T31 PLANNED First-run "Get started" card and "Load demo data".
+- T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
+- T33 PLANNED Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
+- T34 PLANNED Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
+- T35 PLANNED app/error.tsx, per-page skeletons, Calendar/Reports empty states.
+- T36 PLANNED README rewrite (Postgres, JWT, Groq, setup).
+
+## Phase 4 — Features (owner to choose)
+- T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
+- T41 PLANNED Navigation regroup into 6 sections with redirects.
+- T42 PLANNED PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
+- Later: split transactions, receipts, offline queue, Playwright smoke suite.

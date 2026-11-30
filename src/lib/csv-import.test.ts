@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from "vitest";
+
+// Papa.parse(File) needs FileReader, which Node lacks. Shim: read the File text,
+// then run the real Papa parser on the string with the caller's config.
+vi.mock("papaparse", async () => {
+  const actual = (await vi.importActual("papaparse")) as { default: typeof import("papaparse") };
+  const real = actual.default;
+  return {
+    default: {
+      ...real,
+      parse: (input: File, config: Record<string, unknown>) => {
+        input.text().then((text) => real.parse(text, config as never));
+      },
+    },
+  };
+});
+
+import { parseCsv, csvRowsToTransactions } from "./csv-import";
+import type { Category } from "@/types";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const csv =
+  "Date,Description,Amount\n" +
+  "2025-03-01,Coffee shop,-4.50\n" +
+  "2025-03-02,Groceries,-20\n" +
+  "2025-03-03,Bookstore,-15\n";
+
+function file(text: string): File {
+  return new File([text], "t.csv", { type: "text/csv" });
+}
+
+describe("parseCsv row ids (crypto.randomUUID)", () => {
+  it("assigns each parsed row a unique v4-UUID string id", async () => {
+    const rows = await parseCsv(file(csv), [] as Category[], []);
+    expect(rows).toHaveLength(3);
+    const ids = rows.map((r) => r.id);
+    for (const id of ids) {
+      expect(typeof id).toBe("string");
+      expect(id).toMatch(UUID_RE);
+    }
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("does not leak the row id into the transactions sent to the store", async () => {
+    const rows = await parseCsv(file(csv), [] as Category[], []);
+    const txs = csvRowsToTransactions(rows);
+    expect(txs).toHaveLength(3);
+    for (const t of txs) expect(t).not.toHaveProperty("id");
+  });
+
+  it("flags duplicates of existing transactions and deselects them", async () => {
+    const rows = await parseCsv(file(csv), [] as Category[], [
+      { id: "e1", title: "Groceries", amount: 20, type: "expense", category: "x", date: "2025-03-02", notes: "" },
+    ]);
+    const dup = rows.find((r) => r.description === "Groceries");
+    expect(dup?.isDuplicate).toBe(true);
+    expect(dup?.selected).toBe(false);
+    expect(rows.filter((r) => r.isDuplicate)).toHaveLength(1);
+  });
+});
+
+describe("crypto.randomUUID availability", () => {
+  it("is a global function in the test runtime and yields unique v4 ids", () => {
+    const a = crypto.randomUUID();
+    const b = crypto.randomUUID();
+    expect(a).toMatch(UUID_RE);
+    expect(a).not.toBe(b);
+  });
+});
