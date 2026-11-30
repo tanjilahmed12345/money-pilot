@@ -26,6 +26,8 @@ import {
   updateCsvRow,
   parseAmount,
   parseSignedAmount,
+  buildExistingKeys,
+  duplicateKey,
 } from "./csv-import";
 import { transactionCreateSchema } from "./validation";
 import { transactionsToCSV } from "@/utils";
@@ -633,5 +635,231 @@ describe("Debit / Credit statements", () => {
     for (const t of csvRowsToTransactions(rows)) {
       expect(transactionCreateSchema.safeParse({ ...t, id: crypto.randomUUID() }).success).toBe(true);
     }
+  });
+});
+
+describe("parseAmount currency prefixes and spaces", () => {
+  it("drops a currency prefix including the dot of an abbreviation", () => {
+    expect(parseAmount("Tk. 500")).toBe(500);
+    expect(parseAmount("Tk.500")).toBe(500);
+    expect(parseAmount("Tk 500")).toBe(500);
+    expect(parseAmount("Rs. 1,200")).toBe(1200);
+    expect(parseAmount("Rs.1,200")).toBe(1200);
+    expect(parseAmount("৳ 1,200.50")).toBe(1200.5);
+    expect(parseAmount("৳1,200.50")).toBe(1200.5);
+    expect(parseAmount("BDT 500")).toBe(500);
+    expect(parseAmount("BDT500")).toBe(500);
+    expect(parseAmount("$ 12.00")).toBe(12);
+    expect(parseAmount("Tk. 0.5")).toBe(0.5);
+  });
+
+  it("keeps a dot that belongs to the number", () => {
+    expect(parseAmount("৳.5")).toBe(0.5);
+    expect(parseAmount(".5")).toBe(0.5);
+    expect(parseAmount("Tk. .5")).toBe(0.5);
+  });
+
+  it("handles a sign before or after the currency, and a currency suffix", () => {
+    expect(parseSignedAmount("-Tk. 500")).toBe(-500);
+    expect(parseSignedAmount("Tk. -500")).toBe(-500);
+    expect(parseSignedAmount("-৳500")).toBe(-500);
+    expect(parseSignedAmount("+500")).toBe(500);
+    expect(parseAmount("500 Tk.")).toBe(500);
+    expect(parseAmount("500 BDT")).toBe(500);
+    expect(parseAmount("1,200 (est)")).toBe(1200);
+    expect(parseAmount("-Tk.-5")).toBeNaN();
+    expect(parseAmount("--5")).toBeNaN();
+  });
+
+  it("allows whitespace between digits only as a 3-digit group", () => {
+    expect(parseAmount("1 234,50")).toBe(1234.5);
+    expect(parseAmount("1 234 567")).toBe(1234567);
+    expect(parseAmount("1 234.50")).toBe(1234.5);
+    for (const v of ["12 34", "1 23", "1 2345", "12 345 6", "1 234 5", "1 2,50"]) {
+      expect(parseAmount(v), v).toBeNaN();
+    }
+  });
+
+  it("a currency prefix cannot hide garbage", () => {
+    for (const v of ["Tk.", "Tk. abc", "Tk. 5x5", "BDT", "12abc34"]) {
+      expect(parseAmount(v), v).toBeNaN();
+    }
+  });
+
+  it("documented separator policy: one dot decimal; comma+3 digits thousands; comma+1-2 digits decimal", () => {
+    expect(parseAmount("1.5")).toBe(1.5);
+    expect(parseAmount("1.234")).toBe(1.234);
+    expect(parseAmount("1,234")).toBe(1234);
+    expect(parseAmount("12,50")).toBe(12.5);
+    expect(parseAmount("1,2")).toBe(1.2);
+    expect(parseAmount("1,2345")).toBeNaN();
+  });
+});
+
+describe("dates with a time, month names and ISO anchoring", () => {
+  it("reads a numeric date followed by a time through the file's date order", () => {
+    expect(parseDateStrict("05/03/2025 10:30 AM")).toBe("2025-03-05");
+    expect(parseDateStrict("05/03/2025 10:30")).toBe("2025-03-05");
+    expect(parseDateStrict("05/03/2025 10:30:15")).toBe("2025-03-05");
+    expect(parseDateStrict("05/03/2025T10:30")).toBe("2025-03-05");
+    expect(parseDateStrict("05/03/2025 9:05pm")).toBe("2025-03-05");
+    expect(parseDateStrict("05/03/2025 10:30 AM", "mdy")).toBe("2025-05-03");
+    expect(parseDateStrict("25/12/2025 23:59")).toBe("2025-12-25");
+    expect(parseDateStrict("2025/03/05 10:30")).toBe("2025-03-05");
+  });
+
+  it("detectDateOrder sees dates that carry a time", () => {
+    expect(detectDateOrder(["03/04/2025 10:00", "04/25/2025 11:15 PM"])).toBe("mdy");
+    expect(detectDateOrder(["03/04/2025 10:00", "25/04/2025 11:15"])).toBe("dmy");
+  });
+
+  it("rejects junk after a numeric date or a time with no date", () => {
+    expect(parseDateStrict("05/03/2025 soon")).toBeNull();
+    expect(parseDateStrict("05/03/2025 10")).toBeNull();
+    expect(parseDateStrict("10:30")).toBeNull();
+  });
+
+  it("native month-name dates need a month name, a day and a 4-digit year", () => {
+    expect(parseDateStrict("Mar 5, 2025")).toBe("2025-03-05");
+    expect(parseDateStrict("5 March 2025")).toBe("2025-03-05");
+    expect(parseDateStrict("March 5th, 2025")).toBe("2025-03-05");
+    expect(parseDateStrict("Mar 5")).toBeNull();
+    expect(parseDateStrict("March 2025")).toBeNull();
+    expect(parseDateStrict("5 Mar 25")).toBeNull();
+    expect(parseDateStrict("Mar")).toBeNull();
+    expect(parseDateStrict("Monday 2025")).toBeNull();
+    expect(parseDateStrict("5 2025")).toBeNull();
+  });
+
+  it("an incomplete month-name date becomes an error row", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Amount\nMar 5,A,-1\nMarch 2025,B,-1\nMar 5 2025,C,-1\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => r.errors.length > 0)).toEqual([true, true, false]);
+    expect(csvRowsToTransactions(rows).map((t) => t.title)).toEqual(["C"]);
+  });
+
+  it("ISO dates must be exactly a date, optionally followed by a time", () => {
+    expect(parseDateStrict("2025-03-05")).toBe("2025-03-05");
+    expect(parseDateStrict("2025-03-05T23:30:00Z")).toBe("2025-03-05");
+    expect(parseDateStrict("2025-03-05 23:30")).toBe("2025-03-05");
+    expect(parseDateStrict("2025-03-05abc")).toBeNull();
+    expect(parseDateStrict("2025-03-051")).toBeNull();
+    expect(parseDateStrict("2025-03-05-")).toBeNull();
+  });
+
+  it("a file of day-first dates with times imports in order", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Amount\n25/12/2025 10:30 AM,Gift,-10\n03/04/2025 08:00 PM,Tea,-5\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => r.date)).toEqual(["2025-12-25", "2025-04-03"]);
+    expect(rows.every((r) => r.errors.length === 0)).toBe(true);
+  });
+});
+
+describe("duplicates are re-checked after an edit", () => {
+  const existing: Transaction[] = [
+    { id: "e1", title: "Groceries", amount: 20, type: "expense", category: "x", date: "2025-03-02", notes: "" },
+  ];
+  const csvText = "Date,Description,Amount\n2025-02-30,Groceries,-20\n2025-03-05,Fuel,abc\n2025-03-06,Other,-1\n";
+
+  it("a fixed row that matches an existing transaction is flagged and not auto-selected", async () => {
+    const rows = await parseCsv(file(csvText), [] as Category[], existing);
+    const keys = buildExistingKeys(existing);
+    expect(rows[0].isDuplicate).toBe(false); // bad date at parse time, so no key match yet
+    const fixed = updateCsvRow(rows[0], { date: "2025-03-02" }, keys);
+    expect(fixed.errors).toEqual([]);
+    expect(fixed.isDuplicate).toBe(true);
+    expect(fixed.selected).toBe(false);
+    expect(csvRowsToTransactions([fixed])).toEqual([]);
+  });
+
+  it("a fixed row that does not match is selected; one edited into a duplicate is deselected", async () => {
+    const rows = await parseCsv(file(csvText), [] as Category[], existing);
+    const keys = buildExistingKeys(existing);
+    const unique = updateCsvRow(rows[1], { rawAmount: "7" }, keys);
+    expect(unique.isDuplicate).toBe(false);
+    expect(unique.selected).toBe(true);
+
+    // A valid, selected row edited so that it now equals an existing transaction.
+    const dup = updateCsvRow(rows[2], { date: "2025-03-02", description: "  groceries ", rawAmount: "20" }, keys);
+    expect(dup.isDuplicate).toBe(true);
+    expect(dup.selected).toBe(false);
+  });
+
+  it("a duplicate edited into something unique is flagged clear and selected again", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Amount\n2025-03-02,Groceries,-20\n"),
+      [] as Category[],
+      existing,
+    );
+    expect(rows[0].isDuplicate).toBe(true);
+    const edited = updateCsvRow(rows[0], { description: "Groceries again" }, buildExistingKeys(existing));
+    expect(edited.isDuplicate).toBe(false);
+    expect(edited.selected).toBe(true);
+  });
+
+  it("without keys the parsed flag is kept, and the key matches the parser's", async () => {
+    const rows = await parseCsv(file("Date,Description,Amount\n2025-03-02,Groceries,-20\n"), [] as Category[], existing);
+    expect(updateCsvRow(rows[0], { type: "income" }).isDuplicate).toBe(true);
+    expect(buildExistingKeys(existing).has(duplicateKey("2025-03-02", 20, " GROCERIES "))).toBe(true);
+  });
+});
+
+describe("header matching uses whole headers", () => {
+  it("'Credit Card No' is not a Credit column and 'Card Type' is not the Type column", async () => {
+    const rows = await parseCsv(
+      file(
+        "Date,Description,Amount,Credit Card No,Card Type\n" +
+          '2025-03-01,Salary March,5000,"4111 1111 1111 1111",Visa\n' +
+          '2025-03-02,Lunch,20,"4111 1111 1111 1111",Visa\n'
+      ),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => [r.amount, r.type, r.errors.length])).toEqual([
+      [5000, "income", 0], // inferred from "salary", not from "Visa"
+      [20, "expense", 0],
+    ]);
+  });
+
+  it("'Credit Card No' next to a Debit column does not trigger split mode", async () => {
+    const rows = await parseCsv(
+      file('Date,Description,Debit,Credit Card No\n2025-03-01,Tea,5,"4111 1111 1111 1111"\n'),
+      [] as Category[],
+      [],
+    );
+    expect(rows[0].amount).toBe(5);
+    expect(rows[0].errors).toEqual([]);
+  });
+
+  it("'Card Type' alone gives no Type column; 'Transaction Type' does", async () => {
+    const a = await parseCsv(file("Date,Description,Amount,Card Type\n2025-03-01,Tea,5,income\n"), [] as Category[], []);
+    expect(a[0].type).toBe("expense");
+    const b = await parseCsv(file("Date,Description,Amount,Transaction Type\n2025-03-01,Tea,5,income\n"), [] as Category[], []);
+    expect(b[0].type).toBe("income");
+  });
+
+  it("qualified Debit/Credit headers still match", async () => {
+    const rows = await parseCsv(
+      file("Date,Particulars,Withdrawal (BDT),Deposit (BDT)\n2025-03-01,Fuel,40,\n2025-03-02,Gift,,900\n"),
+      [] as Category[],
+      [],
+    );
+    expect(rows.map((r) => [r.amount, r.type])).toEqual([[40, "expense"], [900, "income"]]);
+  });
+
+  it("a header that merely contains debit or credit is not an amount", async () => {
+    const rows = await parseCsv(
+      file("Date,Description,Credit Limit\n2025-03-01,Tea,5000\n"),
+      [] as Category[],
+      [],
+    );
+    // No amount-like column: headers[2] is the fallback, as before; the point is it is not split.
+    expect(rows).toHaveLength(1);
   });
 });

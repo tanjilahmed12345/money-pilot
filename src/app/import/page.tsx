@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useRef, useCallback } from "react";
+import { Fragment, useState, useRef, useCallback, useMemo } from "react";
 import { useStore } from "@/store";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { TransactionType } from "@/types";
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { formatCurrency, formatDate } from "@/utils";
-import { parseCsv, csvRowsToTransactions, updateCsvRow, CsvRow } from "@/lib/csv-import";
+import { parseCsv, csvRowsToTransactions, updateCsvRow, buildExistingKeys, CsvRow } from "@/lib/csv-import";
 import { LIMITS } from "@/lib/validation-rules";
 
 type Step = "upload" | "preview" | "done";
@@ -63,8 +63,9 @@ export default function ImportPage() {
   }, [categories, transactions, merchantMap, toast]);
 
   // Rows with errors can be edited (then revalidated) or left out; they are never imported.
+  const existingKeys = useMemo(() => buildExistingKeys(transactions), [transactions]);
   const editRow = (id: string, patch: Parameters<typeof updateCsvRow>[1]) => {
-    setRows((prev) => prev.map((r) => r.id === id ? updateCsvRow(r, patch) : r));
+    setRows((prev) => prev.map((r) => r.id === id ? updateCsvRow(r, patch, existingKeys) : r));
   };
 
   const toggleRow = (id: string) => {

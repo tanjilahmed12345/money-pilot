@@ -57,9 +57,14 @@ export type DateOrder = "dmy" | "mdy";
 /** Bangladesh users write DD/MM/YYYY, so a file with no evidence either way is read day-first. */
 export const DEFAULT_DATE_ORDER: DateOrder = "dmy";
 
-const NUMERIC_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
-const YEAR_FIRST_DATE = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/;
-const ISO_PREFIX = /^\d{4}-\d{2}-\d{2}/;
+// An optional time ("10:30", "10:30:15", "10:30 AM") may follow a numeric date and is ignored.
+const TIME_SUFFIX = String.raw`(?:[ T]\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AaPp][Mm])?)?`;
+const NUMERIC_DATE = new RegExp(String.raw`^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})${TIME_SUFFIX}$`);
+const YEAR_FIRST_DATE = new RegExp(String.raw`^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})${TIME_SUFFIX}$`);
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/;
+const MONTH_NAME = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+const FOUR_DIGIT_YEAR = /(?:^|\D)\d{4}(?!\d)/;
+const DAY_NUMBER = /(?:^|\D)\d{1,2}(?:st|nd|rd|th)?(?!\d)/i;
 
 /**
  * Decide DD/MM vs MM/DD for a whole file from its date column.
@@ -100,7 +105,7 @@ export function parseDateStrict(raw: string, order: DateOrder = DEFAULT_DATE_ORD
   if (!cleaned) return null;
 
   // ISO format, optionally followed by a time
-  if (ISO_PREFIX.test(cleaned)) return cleaned.substring(0, 10);
+  if (ISO_DATE.test(cleaned)) return cleaned.substring(0, 10);
 
   // YYYY/MM/DD or YYYY.MM.DD
   const yearFirst = cleaned.match(YEAR_FIRST_DATE);
@@ -115,10 +120,11 @@ export function parseDateStrict(raw: string, order: DateOrder = DEFAULT_DATE_ORD
     return order === "mdy" ? ymd(year, a, b) : ymd(year, b, a);
   }
 
-  // Month names ("Mar 5, 2025"): native parser. Restricted to text with letters because the
-  // native parser invents dates from stray numbers ("12" becomes a date in 2001).
-  if (/[A-Za-z]/.test(cleaned)) {
-    const d = new Date(cleaned);
+  // Month names ("Mar 5, 2025", "5 March 2025"): native parser, but only for text that holds a
+  // month name, a day and a 4-digit year. The native parser invents the missing parts otherwise
+  // ("12" becomes a date in 2001, "Mar 5" gets the current year).
+  if (MONTH_NAME.test(cleaned) && DAY_NUMBER.test(cleaned.replace(FOUR_DIGIT_YEAR, " ")) && FOUR_DIGIT_YEAR.test(cleaned)) {
+    const d = new Date(cleaned.replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1")); // "5th" is not valid for Date
     if (!isNaN(d.getTime())) return toLocalDateString(d);
   }
 
@@ -133,28 +139,63 @@ export function parseDate(raw: string, order: DateOrder = DEFAULT_DATE_ORDER): s
 // ─── Row validation (same rules as transactionCreateSchema on the server) ──
 
 const SCIENTIFIC = /\d\s*e\s*[+-]?\s*\d/i;
-const US_GROUPED = /^-?\d{1,3}(,\d{3})*(\.\d+)?$/; // 1,234.50  1,234,567  1234.5
-const EU_GROUPED = /^-?\d{1,3}(\.\d{3})*,\d{1,2}$/; // 1.234,50  12,5
-const EU_THOUSANDS_ONLY = /^-?\d{1,3}(\.\d{3}){2,}$/; // 1.234.567
-const PLAIN = /^-?(\d+\.?\d*|\.\d+)$/; // 1234  1234.5  12.  .5
-const PLAIN_COMMA_DECIMAL = /^-?\d+,\d{1,2}$/; // 1234,50
+const US_GROUPED = /^\d{1,3}(,\d{3})*(\.\d+)?$/; // 1,234.50  1,234,567  1.234  12
+const EU_GROUPED = /^\d{1,3}(\.\d{3})*,\d{1,2}$/; // 1.234,50  12,5
+const EU_THOUSANDS_ONLY = /^\d{1,3}(\.\d{3}){2,}$/; // 1.234.567
+const PLAIN = /^(\d+\.?\d*|\.\d+)$/; // 1234  1234.5  12.  .5
+const PLAIN_COMMA_DECIMAL = /^\d+,\d{1,2}$/; // 1234,50
+const SPACE_GROUPED = /^\d{1,3}(\s\d{3})+([.,]\d+)?$/; // 1 234  1 234,50
+const CURRENCY_PREFIX = /^(?:[A-Za-z]+\.?|[৳$€£₹])\s*/; // Tk. 500  Rs.500  BDT 500  ৳ 500
+const CURRENCY_SUFFIX = /\s*[A-Za-z৳$€£₹][A-Za-z৳$€£₹.\s]*$/; // 500 BDT  500 Tk.  1,200 (est)
 
 /**
- * Amount text to a signed number, or NaN when it is not clearly a number. Never guesses:
- * - Currency symbols, letters, spaces and parentheses are ignored (so "৳1,200" and "(500.00)" work).
- * - Scientific notation ("1e3") is rejected; stripping the "e" would turn it into 13.
- * - "1,234.50", "1,234,567" (comma thousands) and "1.234,50", "12,50", "1.234.567" (dot thousands,
- *   decimal comma with 1-2 digits) are understood. Any other mix, such as "1,50.00", is NaN.
+ * Amount text to a signed number, or NaN when it is not a number we can read with confidence.
+ *
+ * Policy, in order:
+ * - Parentheses and a leading or trailing currency word or symbol are dropped, including the dot
+ *   of an abbreviation: "Tk. 500", "Rs.1,200", "৳1,200", "500 BDT" and "(500.00)" all work.
+ * - One sign, "-" or "+", is allowed in front of the digits.
+ * - Scientific notation ("1e3") is NaN; dropping the "e" would turn it into 13.
+ * - Whitespace between digits is allowed only as a 3-digit group ("1 234,50"); "12 34" is NaN.
+ * - Separators: a single dot is a decimal point ("1.5", "1.234" is 1.234). Commas followed by
+ *   exactly 3 digits are thousands ("1,234", "1,234,567", "1,234.50"). A trailing comma followed
+ *   by 1-2 digits is a decimal comma ("12,50"), with dots as thousands ("1.234,50", "1.234.567").
+ * - Everything else is NaN, for example "1,50.00", "1,2345", "12,345,67", "1.234,567", "1.2.3".
+ *   These are guesses we refuse to make; the row becomes an error the user can fix.
  */
 export function parseSignedAmount(raw: string): number {
   if (SCIENTIFIC.test(raw)) return NaN;
-  const s = raw.replace(/[^0-9.,\-]/g, "");
-  if (US_GROUPED.test(s)) return parseFloat(s.replace(/,/g, ""));
-  if (EU_GROUPED.test(s)) return parseFloat(s.replace(/\./g, "").replace(",", "."));
-  if (EU_THOUSANDS_ONLY.test(s)) return parseFloat(s.replace(/\./g, ""));
-  if (PLAIN_COMMA_DECIMAL.test(s)) return parseFloat(s.replace(",", "."));
-  if (PLAIN.test(s)) return parseFloat(s);
-  return NaN;
+  let s = raw.replace(/[()]/g, "").trim();
+  let sign = 1;
+  let signSeen = false;
+  const takeSign = () => {
+    if (signSeen) return; // a second sign ("--5", "-৳-5") is left in place and fails below
+    const m = s.match(/^([-+])\s*/);
+    if (!m) return;
+    signSeen = true;
+    if (m[1] === "-") sign = -1;
+    s = s.slice(m[0].length);
+  };
+  takeSign();
+  for (let prev = ""; prev !== s; ) {
+    prev = s;
+    s = s.replace(CURRENCY_PREFIX, "");
+  }
+  takeSign(); // a sign may also follow the currency: "৳-500"
+  s = s.replace(CURRENCY_SUFFIX, "").trim();
+
+  if (/\s/.test(s)) {
+    if (!SPACE_GROUPED.test(s)) return NaN;
+    s = s.replace(/\s/g, "");
+  }
+  let value: number;
+  if (US_GROUPED.test(s)) value = parseFloat(s.replace(/,/g, ""));
+  else if (EU_GROUPED.test(s)) value = parseFloat(s.replace(/\./g, "").replace(",", "."));
+  else if (EU_THOUSANDS_ONLY.test(s)) value = parseFloat(s.replace(/\./g, ""));
+  else if (PLAIN_COMMA_DECIMAL.test(s)) value = parseFloat(s.replace(",", "."));
+  else if (PLAIN.test(s)) value = parseFloat(s);
+  else return NaN;
+  return sign * value;
 }
 
 /** Amount text to its absolute value. NaN when it is not clearly a number. */
@@ -191,16 +232,34 @@ type RowPatch = Partial<
   Pick<CsvRow, "date" | "description" | "rawAmount" | "categoryId" | "type" | "selected">
 >;
 
+/** Key used to match an imported row against an existing transaction: date, amount, title. */
+export function duplicateKey(date: string, amount: number, title: string): string {
+  return `${date}|${amount}|${title.trim().toLowerCase()}`;
+}
+
+export function buildExistingKeys(existing: Transaction[]): Set<string> {
+  return new Set(existing.map((t) => duplicateKey(t.date, t.amount, t.title)));
+}
+
 /**
- * Apply an edit to a row and recompute its errors. A row that becomes valid is selected (unless
- * it is a duplicate); a row with errors is never selected.
+ * Apply an edit to a row and recompute its errors. Pass `existingKeys` (buildExistingKeys) so a
+ * date, amount or description edit re-checks the row against the existing transactions; without
+ * it the row keeps its parsed isDuplicate flag.
+ *
+ * Selection: a row with errors or a duplicate is never auto-selected; a row that becomes valid
+ * and unique after an edit is selected. An explicit `selected` in the patch is respected for
+ * rows without errors.
  */
-export function updateCsvRow(row: CsvRow, patch: RowPatch): CsvRow {
+export function updateCsvRow(row: CsvRow, patch: RowPatch, existingKeys?: ReadonlySet<string>): CsvRow {
   const next: CsvRow = { ...row, ...patch };
   if (patch.rawAmount !== undefined) next.amount = parseAmount(patch.rawAmount);
   next.errors = validateCsvRow(next);
+  if (existingKeys) next.isDuplicate = existingKeys.has(duplicateKey(next.date, next.amount, next.description));
+  const auto = patch.selected === undefined;
   if (next.errors.length > 0) next.selected = false;
-  else if (row.errors.length > 0 && !row.isDuplicate && patch.selected === undefined) next.selected = true;
+  else if (next.isDuplicate) {
+    if (auto) next.selected = false;
+  } else if (auto && (row.errors.length > 0 || row.isDuplicate)) next.selected = true;
   return next;
 }
 
@@ -217,6 +276,15 @@ function inferType(amount: number, description: string): TransactionType {
   }
   return "expense";
 }
+
+/** Lowercase letters and single spaces only; "(BDT)" style qualifiers are dropped. */
+function normalizeHeader(h: string): string {
+  return h.replace(/\(.*?\)/g, " ").replace(/[^a-z]+/g, " ").trim();
+}
+const DEBIT_HEADER = /^(?:debits?|debit amount|withdrawals?|withdrawal amount|dr|money out|paid out)$/;
+const CREDIT_HEADER = /^(?:credits?|credit amount|deposits?|deposit amount|cr|money in|paid in)$/;
+const VALUE_HEADER = /^(?:value|transaction value)$/;
+const TYPE_HEADER = /^(?:type|transaction type|txn type|tx type)$/;
 
 export function parseCsv(
   file: File,
@@ -262,16 +330,20 @@ export function parseCsv(
 
         // Amount: an explicit Amount column wins; else separate Debit and Credit columns (bank
         // statements); else any single money-like column. A header with "date" is never an amount.
-        const debitCol = pick((h) => notDate(h) && /debit|withdraw/.test(h));
-        const creditCol = pick((h) => notDate(h) && /credit|deposit/.test(h));
+        // Whole-header matches only, so "Credit Card No" is not a Credit column.
+        const debitCol = pick((h) => DEBIT_HEADER.test(normalizeHeader(h)));
+        const creditCol = pick((h) => CREDIT_HEADER.test(normalizeHeader(h)));
         const exactAmountCol = pick((h) => h === "amount");
         const splitColumns = exactAmountCol === undefined && debitCol && creditCol && debitCol !== creditCol;
         const amountCol =
           exactAmountCol ??
-          pick((h) => notDate(h) && h.includes("amount"), (h) => notDate(h) && /debit|credit|withdraw|deposit|value/.test(h)) ??
+          pick(
+            (h) => notDate(h) && h.includes("amount"),
+            (h) => DEBIT_HEADER.test(normalizeHeader(h)) || CREDIT_HEADER.test(normalizeHeader(h)) || VALUE_HEADER.test(normalizeHeader(h))
+          ) ??
           (notDate((headers[2] ?? "").toLowerCase()) ? headers[2] : undefined);
         // Optional columns, present in our own export (ID,Title,Amount,Type,Category,Date,Notes).
-        const typeCol = find((h) => h.includes("type"));
+        const typeCol = find((h) => TYPE_HEADER.test(normalizeHeader(h)));
         const categoryCol = find((h) => h === "category");
         const notesCol = find((h) => h === "notes" || h === "note");
 
@@ -283,10 +355,7 @@ export function parseCsv(
         const dateOrder = detectDateOrder(rowsData.map((r) => cell(r, dateCol)));
         const categoryIds = new Set(categories.map((c) => c.id));
 
-        // Build duplicate key set from existing transactions
-        const existingKeys = new Set(
-          existingTransactions.map((t) => `${t.date}|${t.amount}|${t.title.toLowerCase()}`)
-        );
+        const existingKeys = buildExistingKeys(existingTransactions);
 
         const rows: CsvRow[] = [];
         for (const raw of rowsData) {
@@ -332,8 +401,7 @@ export function parseCsv(
             : autoCategorize(description, categories, merchantMap);
 
           const notes = notesCol === undefined ? undefined : cell(raw, notesCol);
-          const key = `${date}|${amount}|${description.toLowerCase()}`;
-          const isDuplicate = existingKeys.has(key);
+          const isDuplicate = existingKeys.has(duplicateKey(date, amount, description));
           const errors = [...extraErrors, ...validateCsvRow({ date, description, amount, categoryId, notes })];
 
           rows.push({
