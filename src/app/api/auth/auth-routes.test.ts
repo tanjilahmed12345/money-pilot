@@ -57,6 +57,8 @@ const lookupCalls = () => callsMatching(/FROM "User"/);
 const insertCalls = () => callsMatching(/INSERT INTO "User"/);
 
 beforeEach(() => {
+  // rate-limit.ts runs a 1%-probability cleanup DELETE; pin it off so call counts are deterministic.
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);

@@ -8,7 +8,7 @@ interface EmptyStateProps {
   title: string;
   description?: string;
   // Provide href to navigate (renders a link) or onClick for an in-page action.
-  action?: { label: string; onClick?: () => void; href?: string };
+  action?: { label: string } & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
 }
 
 export function EmptyState({ icon = "📭", title, description, action }: EmptyStateProps) {
