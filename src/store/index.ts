@@ -378,6 +378,7 @@ export const useStore = create<Store>()(
           // 404 = already deleted elsewhere: the end state the user asked for. Budgets opt out
           // (a 404 there can mean the server holds the row under a different id).
           notFoundIsSuccess: opts.notFoundIsSuccess ?? true,
+          deletes: true,
           apply: r.apply,
           rollback: r.rollback,
           remote,
@@ -1056,6 +1057,7 @@ export const useStore = create<Store>()(
         const touched = tx ? [lb.rk, tx.rk] : [lb.rk];
         return {
           action: "delete lend/borrow entry",
+          deletes: true,
           keys: touched,
           rows: touched,
           notFoundIsSuccess: true,

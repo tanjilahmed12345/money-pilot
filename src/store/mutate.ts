@@ -43,9 +43,11 @@
  * failed delete, so Retry can never overwrite newer work.
  *
  * ## Delete, then Undo
- * A mutation that re-creates a deleted row names it in `restores`. If the delete it undoes then
- * fails, the row is already back on screen, so the delete's "Couldn't save — delete … Retry?"
- * toast is not shown (the failure is still logged); its rollback is a no-op.
+ * A mutation that re-creates a deleted row names it in `restores`; a single-row delete says so
+ * with `deletes: true`. If such a delete fails after a restore of the same key was queued, the
+ * row is already back on screen, so the delete's "Couldn't save — delete … Retry?" toast is not
+ * shown (the failure is still logged) and its Retry is skipped. Only `deletes: true` mutations get
+ * this: a failing edit or an earlier failing restore on the same row still reports normally.
  *
  * ## Robustness
  * Hooks (`onSuccess`, `rollback`, `cleanup`) run inside try/catch and chain waits swallow
@@ -89,9 +91,11 @@ export interface MutationSpec {
    * keys. More than one for an atomic write that creates several rows (lend/borrow + its pair).
    */
   creates?: string | string[];
+  /** True for a single-row delete: lets a later restore (Undo) of its row supersede its failure. */
+  deletes?: boolean;
   /**
-   * Row key(s) this mutation re-creates after a delete (Undo). A delete of the same key that
-   * started earlier no longer reports its failure, and its Retry is skipped.
+   * Row key(s) this mutation re-creates after a delete (Undo). A `deletes: true` mutation on the
+   * same key that started earlier no longer reports its failure, and its Retry is skipped.
    */
   restores?: string | string[];
   /** Optimistic change; synchronous. */
@@ -328,11 +332,11 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
     const status = errorStatus(failure);
     console.error("[mutate] write failed", { action: spec.action, status });
     // The user pressed Undo on this delete: the row is back, so there is nothing left to report.
-    if (restoredSince(keys, seq)) return;
+    if (spec.deletes && restoredSince(keys, seq)) return;
     const { message, retry } = messageFor(spec.action, status, spec.idempotent !== false);
     const retryNow = () => {
       // Undo was pressed after this (delete) failed: re-sending it would delete the restored row.
-      if (restoredSince(keys, seq)) {
+      if (spec.deletes && restoredSince(keys, seq)) {
         emitToast({ message: "Newer changes were kept.", type: "info" });
         return;
       }
