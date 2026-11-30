@@ -39,9 +39,11 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 - T31 IN_PROGRESS First-run "Get started" card and "Load demo data".
 - T32 PLANNED Mobile bottom nav (Home, Transactions, +, Budget, More) and global quick-add.
 - T33 PLANNED Accessibility: Modal and Drawer dialog semantics, focus trap, aria-labels, toast live region, chart text alternatives, contrast tokens, reduced motion.
-- T34 IN_PROGRESS Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
+- T34 DONE Forms: shared Input with error, hint and ৳ currency variant. en-IN lakh/crore formatting; `-৳5` not `৳-5`.
 - T35 DONE app/error.tsx, per-page skeletons, Calendar/Reports empty states.
 - T36 DONE README rewrite (Postgres, JWT, Groq, setup).
+
+- T37 PLANNED Money input follow-ups (T34 review): CSV parseSignedAmount accepts en-IN grouping (৳1,23,456.50); round >2-decimal amounts on edit-load (or enforce 2 dp server-side + CSV); CurrencyInput shows a message on rejected paste, maps Bengali digits; formatCurrencyShort(999.5) -> 1K; "-5" message says must be > 0; category label target when inline create is open; lend-borrow page form uses CurrencyInput + compact formatting.
 
 ## Phase 4 — Features (owner to choose)
 - T40 PLANNED Accounts/wallets (Cash, bKash, Nagad, bank), transfers, per-account balance.
