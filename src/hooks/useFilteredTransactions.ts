@@ -6,7 +6,9 @@ import { isLendBorrowTransaction } from "@/utils";
 
 export function useFilteredTransactions(
   transactions: Transaction[],
-  filters: FilterState
+  filters: FilterState,
+  /** Paired-transaction ids of the lend/borrow rows (`pairedIdSet`), see `isLendBorrowTransaction`. */
+  pairedIds?: ReadonlySet<string>
 ) {
   return useMemo(() => {
     let result = [...transactions];
@@ -19,9 +21,9 @@ export function useFilteredTransactions(
     }
 
     if (filters.source === "lend-borrow") {
-      result = result.filter((t) => isLendBorrowTransaction(t));
+      result = result.filter((t) => isLendBorrowTransaction(t, pairedIds));
     } else if (filters.source === "regular") {
-      result = result.filter((t) => !isLendBorrowTransaction(t));
+      result = result.filter((t) => !isLendBorrowTransaction(t, pairedIds));
     }
 
     if (filters.type !== "all") {
@@ -63,5 +65,5 @@ export function useFilteredTransactions(
     });
 
     return result;
-  }, [transactions, filters]);
+  }, [transactions, filters, pairedIds]);
 }

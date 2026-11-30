@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useStore } from "@/store";
 import { Transaction, FilterState } from "@/types";
+import { pairedIdSet } from "@/lib/lend-borrow-pair";
 import { useFilteredTransactions } from "@/hooks/useFilteredTransactions";
 import { TransactionForm } from "@/components/transactions/TransactionForm";
 import { TransactionList } from "@/components/transactions/TransactionList";
@@ -60,6 +61,7 @@ function filtersToParams(filters: FilterState): string {
 
 export default function TransactionsPage() {
   const transactions = useStore((s) => s.transactions);
+  const lendBorrowTransactions = useStore((s) => s.lendBorrowTransactions);
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -81,7 +83,8 @@ export default function TransactionsPage() {
     router.replace(url, { scroll: false });
   }, [router]);
 
-  const filtered = useFilteredTransactions(transactions, filters);
+  const pairedIds = useMemo(() => pairedIdSet(lendBorrowTransactions), [lendBorrowTransactions]);
+  const filtered = useFilteredTransactions(transactions, filters, pairedIds);
 
   const openAdd = () => {
     setEditTx(null);

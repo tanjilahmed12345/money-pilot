@@ -20,10 +20,12 @@ const SESSION = { userId: "user-me", email: "me@example.com", name: "Me" };
 
 const mocks = vi.hoisted(() => {
   const calls: { model: string; op: string; arg: unknown }[] = [];
-  const prisma = new Proxy(
+  const prisma: object = new Proxy(
     {},
     {
       get(_t, model: string) {
+        // Interactive transactions (lend-borrow, T22) run on the same proxy.
+        if (model === "$transaction") return async (fn: (tx: unknown) => unknown) => fn(prisma);
         return new Proxy(
           {},
           {
@@ -32,6 +34,8 @@ const mocks = vi.hoisted(() => {
                 calls.push({ model, op, arg });
                 if (op === "createMany") return { count: ((arg as { data: unknown[] }).data ?? []).length };
                 if (op === "updateMany") return { count: 1 };
+                // A created row comes back as written (the lend-borrow route builds the pair from it).
+                if (op === "create") return { method: "cash", note: "", ...(arg as { data: object }).data };
                 return {};
               };
             },
@@ -89,6 +93,7 @@ import * as catMerchRoute from "@/app/api/categorize-merchant/route";
 import { useStore } from "@/store";
 import { flushMutations, resetMutationState } from "@/store/mutate";
 import { api } from "@/lib/api";
+import { pairedTransactionId } from "@/lib/lend-borrow-pair";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from "@/lib/constants";
 import { calcNextDueDate, advanceDueDate } from "@/lib/recurring";
 import { parseCsv, csvRowsToTransactions } from "@/lib/csv-import";
@@ -642,24 +647,41 @@ describe("client payloads: lend-borrow", () => {
     expectAllAccepted(await settle(), 1);
   });
 
-  it("the paired main transaction (lend-borrow/page.tsx:147) passes", async () => {
-    const data = lb();
-    store().addTransaction({
-      title: `Lent to ${data.person}`,
-      amount: data.amount,
+  // T22: the page no longer creates the paired transaction; the store adds it optimistically and
+  // the server writes it in the same database transaction (ONE request, deterministic id).
+  it("add sends exactly one request; the paired transaction is created server-side with the deterministic id", async () => {
+    store().addLendBorrow(lb(), "cat-food");
+    const id = store().lendBorrowTransactions[0].id;
+    const sent = await settle();
+    expectAllAccepted(sent, 1);
+    expect(sent[0].url).toBe("/api/lend-borrow");
+    expect(sent[0].body).toMatchObject({ id, category: "cat-food" });
+    const txCreate = mocks.calls.find((c) => c.model === "transaction" && c.op === "create");
+    expect((txCreate?.arg as { data: Record<string, unknown> }).data).toMatchObject({
+      id: pairedTransactionId(id),
+      userId: "user-me",
+      title: "Lent to Rahim",
       type: "expense",
-      category: "cat-others",
-      date: data.date,
-      notes: `${data.note} [lend-borrow]`,
+      category: "cat-food",
+      notes: "bKash (Lend & Borrow)",
     });
-    expectAllAccepted(await settle(), 1);
   });
 
-  it("edit and delete pass", async () => {
+  it("add without a category sends the user's Others category (or cat-others)", async () => {
+    store().addLendBorrow(lb());
+    const sent = await settle();
+    expect((sent[0].body as { category: string }).category).toBe("cat-others");
+    await clearSent();
+    useStore.setState({ categories: [{ id: "c-oth", name: "others", color: "#000000", icon: "x" }] });
+    store().addLendBorrow(lb());
+    expect((((await settle())[0].body) as { category: string }).category).toBe("c-oth");
+  });
+
+  it("edit (with a category) and delete pass", async () => {
     store().addLendBorrow(lb());
     const id = store().lendBorrowTransactions[0].id;
     await clearSent();
-    store().updateLendBorrow(id, lb({ amount: 750, type: "borrowed" }));
+    store().updateLendBorrow(id, lb({ amount: 750, type: "borrowed" }), "cat-food");
     store().deleteLendBorrow(id);
     expectAllAccepted(await settle(), 2);
   });

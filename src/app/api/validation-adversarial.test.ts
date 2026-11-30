@@ -11,10 +11,12 @@ const UUID = "3b241101-e2bb-4255-8caf-4136c566a962";
 const mocks = vi.hoisted(() => {
   const calls: { model: string; op: string; arg: unknown }[] = [];
   const state: { fail: unknown } = { fail: null };
-  const prisma = new Proxy(
+  const prisma: object = new Proxy(
     {},
     {
       get(_t, model: string) {
+        // Interactive transactions (lend-borrow create/update/delete, T22) run on the same proxy.
+        if (model === "$transaction") return async (fn: (tx: unknown) => unknown) => fn(prisma);
         return new Proxy(
           {},
           {
@@ -68,7 +70,9 @@ function req(method: string, body: string | undefined, headers: Record<string, s
 }
 const params = (id = "row-1") => ({ params: Promise.resolve({ id }) });
 const json = (o: unknown) => JSON.stringify(o);
-const writes = () => mocks.calls.filter((c) => !["findMany", "findUnique"].includes(c.op));
+const writes = () => mocks.calls.filter((c) => !["findMany", "findUnique", "findFirst"].includes(c.op));
+/** Writes on one model. Lend-borrow also writes its paired transaction (covered in lend-borrow tests). */
+const writesOn = (model: string) => writes().filter((c) => c.model === model);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -107,7 +111,7 @@ describe("all 7 [id] PATCH routes", () => {
     it("valid partial update is scoped to the session user and writes exactly the validated body", async () => {
       const res = await c.handler(req("PATCH", json(c.valid)), params("abc"));
       expect(res.status).toBe(200);
-      const w = writes();
+      const w = writesOn(c.model);
       expect(w).toHaveLength(1);
       expect(w[0].model).toBe(c.model);
       // Category's primary key is (userId, id) (T11), so it is addressed by the compound key.

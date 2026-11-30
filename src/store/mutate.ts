@@ -78,8 +78,11 @@ export interface MutationSpec {
   notFoundIsSuccess?: boolean;
   /** False if re-sending after an ambiguous failure could apply the change twice. Default true. */
   idempotent?: boolean;
-  /** Chain key of a row this mutation creates; its failure cancels later calls on that key. */
-  creates?: string;
+  /**
+   * Chain key(s) of the row(s) this mutation creates; its failure cancels later calls on those
+   * keys. More than one for an atomic write that creates several rows (lend/borrow + its pair).
+   */
+  creates?: string | string[];
   /** Optimistic change; synchronous. */
   apply(): void;
   /** Row-level undo (runs after `cells` are restored). */
@@ -191,7 +194,8 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
   const bulk = [...new Set(spec.bulk ?? [])];
   const cells = spec.cells ?? [];
 
-  if (spec.creates) failedCreates.delete(spec.creates);
+  const creates = spec.creates === undefined ? [] : [spec.creates].flat();
+  for (const k of creates) failedCreates.delete(k);
   for (const cell of cells) {
     const stack = stacks.get(cell.id) ?? [];
     stack.push({ seq, before: cell.read() });
@@ -242,7 +246,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
         failed = true;
         failure = err;
         // A retried create that hits 409 means the first attempt landed; the row exists.
-        if (attempt > 0 && spec.creates && errorStatus(err) === 409) failed = false;
+        if (attempt > 0 && creates.length > 0 && errorStatus(err) === 409) failed = false;
         if (spec.notFoundIsSuccess && errorStatus(err) === 404) failed = false;
       }
     }
@@ -280,7 +284,7 @@ export function mutate(build: () => MutationSpec, attempt = 0): Promise<void> {
     // delete) is already the correct end state, so it is not undone.
     if (cancelled) return;
     safely("rollback", () => spec.rollback?.({ isLatestOnRow: (row) => touched.get(row) === seq }));
-    if (spec.creates) failedCreates.set(spec.creates, seq);
+    for (const k of creates) failedCreates.set(k, seq);
 
     const status = errorStatus(failure);
     console.error("[mutate] write failed", { action: spec.action, status });

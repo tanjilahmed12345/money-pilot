@@ -293,12 +293,13 @@ export const api = {
   // ─── Lend & Borrow ────────────────────────────────────────
   lendBorrow: {
     list: () => request<LendBorrowTransaction[]>("/lend-borrow"),
-    create: (data: LendBorrowTransaction) =>
+    // `category` is the category of the paired transaction the server creates/updates with the entry.
+    create: (data: LendBorrowTransaction & { category?: string }) =>
       request<LendBorrowTransaction>("/lend-borrow", {
         method: "POST",
         body: JSON.stringify(data),
       }),
-    update: (id: string, data: Partial<LendBorrowTransaction>) =>
+    update: (id: string, data: Partial<LendBorrowTransaction> & { category?: string }) =>
       request<LendBorrowTransaction>(`/lend-borrow/${id}`, {
         method: "PATCH",
         body: JSON.stringify(data),

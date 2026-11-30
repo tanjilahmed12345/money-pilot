@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
-import { formatCurrency, formatDate, todayLocal, LEND_BORROW_NOTE_MARKER } from "@/utils";
+import { Select } from "@/components/ui/Select";
+import { formatCurrency, formatDate, todayLocal } from "@/utils";
+import { FALLBACK_CATEGORY_ID, pairedTransactionId } from "@/lib/lend-borrow-pair";
 
 const METHODS = ["Cash", "Bank", "bKash", "Nagad", "Other"];
 
@@ -44,15 +46,23 @@ function buildPersonSummaries(txs: LendBorrowTransaction[]): PersonSummary[] {
 }
 
 export default function LendBorrowPage() {
-  const { lendBorrowTransactions, currency } = useShallowStore((s) => ({
+  const { lendBorrowTransactions, transactions, categories, currency } = useShallowStore((s) => ({
     lendBorrowTransactions: s.lendBorrowTransactions,
+    transactions: s.transactions,
+    categories: s.categories,
     currency: s.settings.currency,
   }));
+  // The store creates, updates and deletes the paired transaction together with the entry.
   const addLendBorrow = useStore((s) => s.addLendBorrow);
   const updateLendBorrow = useStore((s) => s.updateLendBorrow);
   const deleteLendBorrow = useStore((s) => s.deleteLendBorrow);
-  const addTransaction = useStore((s) => s.addTransaction);
   const { toast } = useToast();
+
+  // The user's "Others" category when it exists, else the seeded default id.
+  const othersId = useMemo(
+    () => categories.find((c) => c.name.trim().toLowerCase() === "others")?.id ?? FALLBACK_CATEGORY_ID,
+    [categories]
+  );
 
   // ─── State ───────────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false);
@@ -69,6 +79,10 @@ export default function LendBorrowPage() {
   const [customMethod, setCustomMethod] = useState("");
   const [date, setDate] = useState(todayLocal());
   const [note, setNote] = useState("");
+  // Category of the paired transaction; "" = not chosen yet (shown as, and saved as, Others).
+  const [category, setCategory] = useState("");
+  // Category the pair had when the edit form opened; sent on save only when the user changed it.
+  const [initialCategory, setInitialCategory] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // ─── Computed ────────────────────────────────────────────
@@ -100,7 +114,7 @@ export default function LendBorrowPage() {
   const resetForm = () => {
     setPerson(""); setAmount(""); setType("lent"); setMethod("Cash");
     setCustomMethod(""); setDate(todayLocal());
-    setNote(""); setErrors({}); setEditItem(null);
+    setNote(""); setCategory(""); setInitialCategory(""); setErrors({}); setEditItem(null);
   };
 
   const openAdd = (prefillPerson?: string, prefillType?: LendBorrowType) => {
@@ -117,6 +131,10 @@ export default function LendBorrowPage() {
     setMethod(isPreset ? t.method : "Other");
     setCustomMethod(isPreset ? "" : t.method);
     setDate(t.date); setNote(t.note); setErrors({});
+    // The pair's current category (deterministic id; a legacy pair is not looked up here and
+    // shows Others, but is only recategorised if the user changes the picker).
+    const pairCategory = transactions.find((x) => x.id === pairedTransactionId(t.id))?.category ?? othersId;
+    setCategory(pairCategory); setInitialCategory(pairCategory);
     setModalOpen(true);
   };
 
@@ -140,25 +158,18 @@ export default function LendBorrowPage() {
       note: note.trim(),
     };
     if (editItem) {
-      updateLendBorrow(editItem.id, data);
+      // Edits cascade to the paired transaction (title, amount, income/expense, date, notes).
+      updateLendBorrow(editItem.id, data, category && category !== initialCategory ? category : undefined);
       toast("Transaction updated");
     } else {
-      addLendBorrow(data);
-      // Also add to main transactions — lent = expense, borrowed = income
-      addTransaction({
-        title: `${data.type === "lent" ? "Lent to" : "Borrowed from"} ${data.person}`,
-        amount: data.amount,
-        type: data.type === "lent" ? "expense" : "income",
-        category: "cat-others",
-        date: data.date,
-        notes: `${data.method}${data.note ? " · " + data.note : ""} ${LEND_BORROW_NOTE_MARKER}`,
-      });
+      // Also adds the paired transaction (lent = expense, borrowed = income) in the same write.
+      addLendBorrow(data, category || othersId);
       toast("Transaction added");
     }
     setModalOpen(false);
     resetForm();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [person, amount, type, method, customMethod, date, note, editItem]);
+  }, [person, amount, type, method, customMethod, date, note, category, initialCategory, othersId, editItem]);
 
   const handleSettle = (p: PersonSummary) => {
     const settleType: LendBorrowType = p.net > 0 ? "borrowed" : "lent";
@@ -369,6 +380,22 @@ export default function LendBorrowPage() {
             )}
             {errors.method && <p className="text-xs text-[var(--destructive)]">{errors.method}</p>}
           </div>
+
+          {/* Category of the paired transaction (optional; defaults to Others) */}
+          <Select
+            label="Category (optional)"
+            id="lb-category"
+            value={category || othersId}
+            onChange={(e) => setCategory(e.target.value)}
+            options={
+              categories.some((c) => c.id === (category || othersId))
+                ? categories.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))
+                : [
+                    ...categories.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` })),
+                    { value: category || othersId, label: "Others" },
+                  ]
+            }
+          />
 
           {/* Date */}
           <Input label="Date" id="lb-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

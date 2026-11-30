@@ -21,6 +21,13 @@ import { upsertById } from "@/lib/upsert";
 import { mergeSnapshot } from "@/lib/net-worth-snapshot";
 import { liabilityToClient } from "@/lib/liability-type";
 import {
+  FALLBACK_CATEGORY_ID,
+  pairedTransactionFields,
+  pairedTransactionId,
+  pairedTransactionPatch,
+  selectLegacyPair,
+} from "@/lib/lend-borrow-pair";
+import {
   ABSENT,
   mutate,
   resolveId,
@@ -118,8 +125,14 @@ interface SettingsSlice {
 
 interface LendBorrowSlice {
   lendBorrowTransactions: LendBorrowTransaction[];
-  addLendBorrow: (t: Omit<LendBorrowTransaction, "id">) => void;
-  updateLendBorrow: (id: string, t: Partial<LendBorrowTransaction>) => void;
+  /**
+   * Adds the entry and its paired transaction (deterministic id) as one optimistic change.
+   * `category` is the paired transaction's category; default is the user's "Others".
+   */
+  addLendBorrow: (t: Omit<LendBorrowTransaction, "id">, category?: string) => void;
+  /** Updates the entry and its paired transaction; `category` (optional) recategorises the pair. */
+  updateLendBorrow: (id: string, t: Partial<LendBorrowTransaction>, category?: string) => void;
+  /** Deletes the entry and its paired transaction. */
   deleteLendBorrow: (id: string) => void;
 }
 
@@ -185,6 +198,19 @@ export const useStore = create<Store>()(
     const putRows = (slice: ListSlice, next: AnyRow[]) =>
       set({ [slice]: next } as unknown as Partial<Store>);
 
+    /** Optimistic insert of one row: its row key, the apply step and the undo (remove it again). */
+    const rowAdd = (slice: ListSlice, r: AnyRow) => {
+      const id = idOf(slice, r);
+      return {
+        rk: rowKey(slice, id),
+        apply: () => {
+          const rest = rows(slice).filter((x) => idOf(slice, x) !== id);
+          putRows(slice, PREPEND.has(slice) ? [r, ...rest] : [...rest, r]);
+        },
+        rollback: () => putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id)),
+      };
+    };
+
     const addRow = <K extends ListSlice>(
       slice: K,
       row: RowOf<K>,
@@ -192,23 +218,57 @@ export const useStore = create<Store>()(
       remote: () => Promise<unknown>,
       onSuccess?: (result: unknown, ctx: { idle(key: string): boolean }) => void
     ) => {
-      const r = row as unknown as AnyRow;
-      const id = idOf(slice, r);
-      const rk = rowKey(slice, id);
+      const add = rowAdd(slice, row as unknown as AnyRow);
       return mutate(() => ({
         action,
-        keys: [rk],
-        rows: [rk],
-        creates: rk,
-        apply: () => {
-          const rest = rows(slice).filter((x) => idOf(slice, x) !== id);
-          putRows(slice, PREPEND.has(slice) ? [r, ...rest] : [...rest, r]);
-        },
+        keys: [add.rk],
+        rows: [add.rk],
+        creates: add.rk,
+        apply: add.apply,
         // The server never saw this row, so it must not stay in the UI.
-        rollback: () => putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id)),
+        rollback: add.rollback,
         remote,
         onSuccess,
       }));
+    };
+
+    /** Field-level optimistic patch of one row: its row key, undoable cells and the apply step. */
+    const rowPatch = (slice: ListSlice, id: string, patch: AnyRow) => {
+      const rk = rowKey(slice, id);
+      const fields = Object.keys(patch);
+      const cells: Cell[] = fields.map((f) => ({
+        id: `${rk}#${f}`,
+        read: () => {
+          const row = rows(slice).find((x) => idOf(slice, x) === id) ?? tombstones.get(rk)?.row;
+          return row && f in row ? row[f] : ABSENT;
+        },
+        write: (v) => {
+          const withField = (row: AnyRow): AnyRow => {
+            const next = { ...row };
+            if (v === ABSENT) delete next[f];
+            else next[f] = v;
+            return next;
+          };
+          const list = rows(slice);
+          if (list.some((x) => idOf(slice, x) === id)) {
+            putRows(slice, list.map((x) => (idOf(slice, x) === id ? withField(x) : x)));
+          } else {
+            const t = tombstones.get(rk);
+            if (t) t.row = withField(t.row);
+          }
+        },
+      }));
+      const apply = () => {
+        if (rows(slice).some((x) => idOf(slice, x) === id)) {
+          putRows(slice, rows(slice).map((x) => (idOf(slice, x) === id ? { ...x, ...patch } : x)));
+          return;
+        }
+        // The row is optimistically deleted. If that delete fails the row is restored from
+        // the tombstone, so the edit (which still goes to the server) must be in it.
+        const t = tombstones.get(rk);
+        if (t) t.row = { ...t.row, ...patch };
+      };
+      return { rk, cells, apply };
     };
 
     const updateRow = <K extends ListSlice>(
@@ -217,53 +277,41 @@ export const useStore = create<Store>()(
       patch: Partial<RowOf<K>>,
       action: string,
       remote: () => Promise<unknown>
-    ) => {
-      const rk = rowKey(slice, id);
-      const fields = Object.keys(patch);
-      return mutate(() => {
-        const cells: Cell[] = fields.map((f) => ({
-          id: `${rk}#${f}`,
-          read: () => {
-            const row = rows(slice).find((x) => idOf(slice, x) === id) ?? tombstones.get(rk)?.row;
-            return row && f in row ? row[f] : ABSENT;
-          },
-          write: (v) => {
-            const withField = (row: AnyRow): AnyRow => {
-              const next = { ...row };
-              if (v === ABSENT) delete next[f];
-              else next[f] = v;
-              return next;
-            };
-            const list = rows(slice);
-            if (list.some((x) => idOf(slice, x) === id)) {
-              putRows(slice, list.map((x) => (idOf(slice, x) === id ? withField(x) : x)));
-            } else {
-              const t = tombstones.get(rk);
-              if (t) t.row = withField(t.row);
-            }
-          },
-        }));
-        return {
-          action,
-          keys: [rk],
-          rows: [rk],
-          cells,
-          apply: () => {
-            if (rows(slice).some((x) => idOf(slice, x) === id)) {
-              putRows(
-                slice,
-                rows(slice).map((x) => (idOf(slice, x) === id ? { ...x, ...(patch as AnyRow) } : x))
-              );
-              return;
-            }
-            // The row is optimistically deleted. If that delete fails the row is restored from
-            // the tombstone, so the edit (which still goes to the server) must be in it.
-            const t = tombstones.get(rk);
-            if (t) t.row = { ...t.row, ...(patch as AnyRow) };
-          },
-          remote,
-        };
+    ) =>
+      mutate(() => {
+        const p = rowPatch(slice, id, patch as AnyRow);
+        return { action, keys: [p.rk], rows: [p.rk], cells: p.cells, apply: p.apply, remote };
       });
+
+    /**
+     * Optimistic removal of one row: the row key, the apply step (leaves a tombstone so late edits
+     * and rollbacks can find the row), the rollback (puts it back where it was) and the cleanup.
+     */
+    const rowRemoval = (slice: ListSlice, id: string) => {
+      const rk = rowKey(slice, id);
+      const list = rows(slice);
+      const idx = list.findIndex((x) => idOf(slice, x) === id);
+      const row = idx >= 0 ? list[idx] : undefined;
+      return {
+        rk,
+        apply: () => {
+          if (row) tombstones.set(rk, { row });
+          putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
+        },
+        rollback: () => {
+          const restored = tombstones.get(rk)?.row;
+          tombstones.delete(rk);
+          if (!restored) return;
+          const current = rows(slice);
+          if (current.some((x) => idOf(slice, x) === id)) return;
+          const next = [...current];
+          next.splice(Math.min(idx, next.length), 0, restored);
+          putRows(slice, next);
+        },
+        cleanup: () => {
+          tombstones.delete(rk);
+        },
+      };
     };
 
     const removeRow = (
@@ -272,39 +320,47 @@ export const useStore = create<Store>()(
       action: string,
       remote: () => Promise<unknown>,
       opts: { notFoundIsSuccess?: boolean } = {}
-    ) => {
-      const rk = rowKey(slice, id);
-      return mutate(() => {
-        const list = rows(slice);
-        const idx = list.findIndex((x) => idOf(slice, x) === id);
-        const row = idx >= 0 ? list[idx] : undefined;
+    ) =>
+      mutate(() => {
+        const r = rowRemoval(slice, id);
         return {
           action,
-          keys: [rk],
-          rows: [rk],
+          keys: [r.rk],
+          rows: [r.rk],
           // 404 = already deleted elsewhere: the end state the user asked for. Budgets opt out
           // (a 404 there can mean the server holds the row under a different id).
           notFoundIsSuccess: opts.notFoundIsSuccess ?? true,
-          apply: () => {
-            if (row) tombstones.set(rk, { row });
-            putRows(slice, rows(slice).filter((x) => idOf(slice, x) !== id));
-          },
-          rollback: () => {
-            const restored = tombstones.get(rk)?.row;
-            tombstones.delete(rk);
-            if (!restored) return;
-            const current = rows(slice);
-            if (current.some((x) => idOf(slice, x) === id)) return;
-            const next = [...current];
-            next.splice(Math.min(idx, next.length), 0, restored);
-            putRows(slice, next);
-          },
+          apply: r.apply,
+          rollback: r.rollback,
           remote,
-          cleanup: () => {
-            tombstones.delete(rk);
-          },
+          cleanup: r.cleanup,
         };
       });
+
+    // ─── Lend/borrow + paired transaction (T22) ───────────────
+    // One server call writes both rows atomically, so each optimistic change touches both rows
+    // and a failure undoes both. The paired transaction's id is derived from the lend/borrow id
+    // (src/lib/lend-borrow-pair.ts), so the client and server agree without a lookup.
+
+    /** The user's "Others" category id when they have one, else the seeded default id. */
+    const defaultLendBorrowCategory = () =>
+      get().categories.find((c) => c.name.trim().toLowerCase() === "others")?.id ?? FALLBACK_CATEGORY_ID;
+
+    /**
+     * Id of the transaction paired with lend/borrow row `lb`: the deterministic id when that row
+     * is loaded, else the one legacy (random id) transaction that matches it, else undefined.
+     */
+    const pairIdFor = (lb: LendBorrowTransaction): string | undefined => {
+      const det = pairedTransactionId(lb.id);
+      const txs = get().transactions;
+      if (txs.some((t) => t.id === det)) return det;
+      return selectLegacyPair(
+        txs,
+        lb,
+        get()
+          .lendBorrowTransactions.filter((r) => r.id !== lb.id)
+          .map((r) => r.id)
+      )?.id;
     };
 
     /**
@@ -788,19 +844,82 @@ export const useStore = create<Store>()(
 
     // ─── Lend & Borrow ─────────────────────────────────────
     lendBorrowTransactions: [],
-    addLendBorrow: (t) => {
-      const item = { ...t, id: crypto.randomUUID() };
-      addRow("lendBorrowTransactions", item, "add lend/borrow entry", () => api.lendBorrow.create(item));
+    // The server creates/updates/deletes the paired transaction in the same database transaction;
+    // here both rows change optimistically and roll back together.
+    addLendBorrow: (t, category) => {
+      const item: LendBorrowTransaction = { ...t, id: crypto.randomUUID() };
+      const cat = category ?? defaultLendBorrowCategory();
+      const paired: Transaction = { ...pairedTransactionFields(item, cat), id: pairedTransactionId(item.id) };
+      mutate(() => {
+        const lb = rowAdd("lendBorrowTransactions", item as unknown as AnyRow);
+        const tx = rowAdd("transactions", paired as unknown as AnyRow);
+        return {
+          action: "add lend/borrow entry",
+          keys: [lb.rk, tx.rk],
+          rows: [lb.rk, tx.rk],
+          creates: [lb.rk, tx.rk],
+          apply: () => {
+            lb.apply();
+            tx.apply();
+          },
+          // The server never saw either row.
+          rollback: () => {
+            lb.rollback();
+            tx.rollback();
+          },
+          remote: () => api.lendBorrow.create({ ...item, category: cat }),
+        };
+      });
     },
-    updateLendBorrow: (id, updates) => {
-      updateRow("lendBorrowTransactions", id, updates, "update lend/borrow entry", () =>
-        api.lendBorrow.update(id, updates)
-      );
+    updateLendBorrow: (id, updates, category) => {
+      mutate(() => {
+        const old = get().lendBorrowTransactions.find((r) => r.id === id);
+        const lb = rowPatch("lendBorrowTransactions", id, updates as AnyRow);
+        const pairId = old ? pairIdFor(old) : undefined;
+        const txPatch = old ? pairedTransactionPatch(old, { ...updates, category }) : {};
+        const tx = pairId && Object.keys(txPatch).length > 0 ? rowPatch("transactions", pairId, txPatch) : null;
+        const touched = tx ? [lb.rk, tx.rk] : [lb.rk];
+        return {
+          action: "update lend/borrow entry",
+          keys: touched,
+          rows: touched,
+          cells: [...lb.cells, ...(tx?.cells ?? [])],
+          apply: () => {
+            lb.apply();
+            tx?.apply();
+          },
+          remote: () =>
+            api.lendBorrow.update(id, category === undefined ? updates : { ...updates, category }),
+        };
+      });
     },
     deleteLendBorrow: (id) => {
-      removeRow("lendBorrowTransactions", id, "delete lend/borrow entry", () =>
-        api.lendBorrow.delete(id)
-      );
+      mutate(() => {
+        const old = get().lendBorrowTransactions.find((r) => r.id === id);
+        const lb = rowRemoval("lendBorrowTransactions", id);
+        const pairId = old ? pairIdFor(old) : undefined;
+        const tx = pairId ? rowRemoval("transactions", pairId) : null;
+        const touched = tx ? [lb.rk, tx.rk] : [lb.rk];
+        return {
+          action: "delete lend/borrow entry",
+          keys: touched,
+          rows: touched,
+          notFoundIsSuccess: true,
+          apply: () => {
+            lb.apply();
+            tx?.apply();
+          },
+          rollback: () => {
+            lb.rollback();
+            tx?.rollback();
+          },
+          remote: () => api.lendBorrow.delete(id),
+          cleanup: () => {
+            lb.cleanup();
+            tx?.cleanup();
+          },
+        };
+      });
     },
 
     // ─── Settings ──────────────────────────────────────────

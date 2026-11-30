@@ -259,6 +259,11 @@ const lendBorrowShape = {
   method: text(LIMITS.method),
   date: dateString,
   note: notes.optional(),
+  /**
+   * Category of the PAIRED transaction (the lend/borrow row itself has none). Create: omitted
+   * means the user's "Others" category. Update: omitted leaves the paired category alone.
+   */
+  category: categoryRef.optional(),
 };
 
 export const lendBorrowCreateSchema = z.strictObject({
