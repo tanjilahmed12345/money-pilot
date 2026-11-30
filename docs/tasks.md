@@ -101,6 +101,6 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
     - Acceptance: tests asserting transfers (with accounts) do not change income/expense totals, `getMonthlyData`, reports data and anomaly output; end-to-end pglite script covering migrate legacy data, then accounts CRUD, transfer, CSV import, recurring apply, lend/borrow, reset, user delete (output recorded in task notes); README feature list and `docs/db-runbook.md` verify step updated (drift check empty after the code lands); full `typecheck`, `lint`, `test`, `build` pass.
   - T40n PLANNED (stretch, optional) Move or merge transactions between accounts. Coder: fullstack-developer. Depends: T40m. Spec: accounts.md "Edge cases" (existing history lands in "Cash").
     - Acceptance: `POST /api/accounts/[id]/merge {into}` moves all transactions and recurring rows (both columns) to the target in one `$transaction`, then archives the source; both accounts must be the user's; 400 for same or archived target; UI action on `/accounts` with confirm; store mutate with rollback; tests for scoping, transfer rows that would become self-transfers (rejected or destination cleared, state the rule in the PR).
-- T41 IN_PROGRESS Navigation regroup into 6 sections with redirects.
+- T41 DONE Navigation regroup into 6 sections with redirects.
 - T42 IN_PROGRESS PWA manifest/icons; "Due this week" reminders card; transaction search in Ctrl+K.
 - Later: split transactions, receipts, offline queue, Playwright smoke suite.
