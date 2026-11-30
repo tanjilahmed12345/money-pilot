@@ -1,19 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-
-interface TransactionSummary {
-  category: string;
-  amount: number;
-  count: number;
-}
-
-interface RequestBody {
-  weeklySpending: TransactionSummary[];
-  priorWeekSpending: TransactionSummary[];
-  totalIncome: number;
-  totalExpense: number;
-  currency: string;
-  period: string;
-}
+import { parseJson } from "@/lib/api-utils";
+import { spendingSummarySchema } from "@/lib/validation";
 
 export async function POST(req: NextRequest) {
   const apiKey = process.env.GROQ_API_KEY;
@@ -25,7 +12,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body: RequestBody = await req.json();
+    const [body, bad] = await parseJson(req, spendingSummarySchema);
+    if (bad) return bad;
     const { weeklySpending, priorWeekSpending, totalIncome, totalExpense, currency, period } = body;
 
     const prompt = `You are a personal finance advisor analyzing a user's spending data. Give a brief, friendly 3-5 sentence insight about their spending for ${period}.

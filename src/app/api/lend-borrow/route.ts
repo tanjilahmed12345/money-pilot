@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
+import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { lendBorrowCreateSchema } from "@/lib/validation";
 
 // GET /api/lend-borrow
 export async function GET() {
@@ -19,9 +21,15 @@ export async function POST(req: NextRequest) {
   const [session, err] = await requireAuth();
   if (err) return err;
 
-  const body = await req.json();
-  const item = await prisma.lendBorrowTransaction.create({
-    data: { ...body, userId: session.userId },
-  });
-  return NextResponse.json(item, { status: 201 });
+  const [body, bad] = await parseJson(req, lendBorrowCreateSchema);
+  if (bad) return bad;
+
+  try {
+    const item = await prisma.lendBorrowTransaction.create({
+      data: { ...body, userId: session.userId },
+    });
+    return NextResponse.json(item, { status: 201 });
+  } catch (e) {
+    return handlePrismaError(e, "lend-borrow.create");
+  }
 }

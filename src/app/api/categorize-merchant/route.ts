@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-
-interface RequestBody {
-  merchant: string;
-  categories: { id: string; name: string }[];
-}
+import { parseJson } from "@/lib/api-utils";
+import { categorizeMerchantSchema } from "@/lib/validation";
 
 export async function POST(req: NextRequest) {
   const apiKey = process.env.GROQ_API_KEY;
@@ -12,11 +9,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { merchant, categories }: RequestBody = await req.json();
-
-    if (!merchant || !categories?.length) {
-      return NextResponse.json({ error: "Missing merchant or categories" }, { status: 400 });
-    }
+    const [body, bad] = await parseJson(req, categorizeMerchantSchema);
+    if (bad) return bad;
+    const { merchant, categories } = body;
 
     const categoryList = categories.map((c) => `- ${c.id}: ${c.name}`).join("\n");
 

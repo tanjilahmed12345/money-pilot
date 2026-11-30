@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-api";
+import { handlePrismaError, parseJson } from "@/lib/api-utils";
+import { budgetSetSchema } from "@/lib/validation";
 
 // GET /api/budgets
 export async function GET() {
@@ -16,13 +18,20 @@ export async function POST(req: NextRequest) {
   const [session, err] = await requireAuth();
   if (err) return err;
 
-  const { category, amount, month } = await req.json();
-  const budget = await prisma.budget.upsert({
-    where: { userId_category_month: { userId: session.userId, category, month } },
-    update: { amount },
-    create: { userId: session.userId, category, amount, month },
-  });
-  return NextResponse.json(budget, { status: 201 });
+  const [body, bad] = await parseJson(req, budgetSetSchema);
+  if (bad) return bad;
+
+  const { category, amount, month } = body;
+  try {
+    const budget = await prisma.budget.upsert({
+      where: { userId_category_month: { userId: session.userId, category, month } },
+      update: { amount },
+      create: { userId: session.userId, category, amount, month },
+    });
+    return NextResponse.json(budget, { status: 201 });
+  } catch (e) {
+    return handlePrismaError(e, "budgets.set");
+  }
 }
 
 // DELETE /api/budgets — clear all for this user
