@@ -62,12 +62,12 @@ export function MonthlyComparison() {
             <div>
               <p className="text-sm font-medium text-[var(--card-foreground)]">{item.label}</p>
               <p className="text-xs text-[var(--muted-foreground)]">
-                Last: {formatCurrency(item.previous, currency)}
+                Last: {formatCurrency(item.previous, currency, { compact: true })}
               </p>
             </div>
             <div className="text-right">
               <p className="text-sm font-bold" style={{ color: item.color }}>
-                {formatCurrency(item.current, currency)}
+                {formatCurrency(item.current, currency, { compact: true })}
               </p>
               <ChangeIndicator change={getPercentChange(item.current, item.previous)} invert={item.invert} />
             </div>

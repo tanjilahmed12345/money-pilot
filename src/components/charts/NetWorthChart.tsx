@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useStore } from "@/store";
-import { getMonthName } from "@/utils";
+import { formatCurrency, formatCurrencyShort, getMonthName } from "@/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart } from "recharts";
 
 export function NetWorthChart() {
@@ -32,10 +32,12 @@ export function NetWorthChart() {
         <YAxis
           tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
           domain={[yMin, yMax]}
+          tickFormatter={(v) => formatCurrencyShort(Number(v), currency)}
+          width={64}
         />
         <Tooltip
           formatter={(value, name) => [
-            `${currency}${Number(value).toFixed(2)}`,
+            formatCurrency(Number(value), currency, { compact: true }),
             name === "netWorth" ? "Net Worth" : name === "assets" ? "Assets" : "Liabilities",
           ]}
           contentStyle={{

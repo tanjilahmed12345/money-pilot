@@ -69,21 +69,21 @@ export function StatCards() {
     return [
       {
         title: "Total Balance",
-        value: formatCurrency(balance, currency),
+        value: formatCurrency(balance, currency, { compact: true }),
         icon: "💳",
         change: balanceChange,
         accent: "#3b82f6",
       },
       {
         title: "Monthly Income",
-        value: formatCurrency(monthIncome, currency),
+        value: formatCurrency(monthIncome, currency, { compact: true }),
         icon: "📈",
         change: getPercentChange(monthIncome, lastIncome),
         accent: "#22c55e",
       },
       {
         title: "Monthly Expenses",
-        value: formatCurrency(monthExpense, currency),
+        value: formatCurrency(monthExpense, currency, { compact: true }),
         icon: "📉",
         change: getPercentChange(monthExpense, lastExpense),
         invertDirection: true,

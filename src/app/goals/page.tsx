@@ -7,11 +7,12 @@ import { SavingsGoal } from "@/types";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressRing } from "@/components/ui/ProgressRing";
-import { formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
+import { validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly, parseLocalDate, daysBetween, addMonthsClamped, addMonthsToKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getDaysRemaining(deadline: string): number | null {
@@ -63,6 +64,7 @@ export default function GoalsPage() {
   const [linkedCategory, setLinkedCategory] = useState("");
   const [fundAmount, setFundAmount] = useState("");
   const [fundAction, setFundAction] = useState<"add" | "withdraw">("add");
+  const [fundError, setFundError] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Estimate monthly savings rate from last 3 months of income - expense
@@ -114,17 +116,28 @@ export default function GoalsPage() {
   const validate = () => {
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = "Name is required";
-    if (!targetAmount || Number(targetAmount) <= 0) e.target = "Target must be positive";
+    const target = validateAmount(targetAmount);
+    if (!target.ok) e.target = target.error;
     if (!icon.trim()) e.icon = "Icon is required";
     setErrors(e);
-    return Object.keys(e).length === 0;
+    focusFirstInvalid(e, { name: "goal-name", target: "goal-target", icon: "goal-icon" });
+    return Object.keys(e).length === 0 && target.ok ? target.value : null;
   };
 
+  const clearError = (field: string) =>
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+
   const handleSave = () => {
-    if (!validate()) return;
+    const target = validate();
+    if (target === null) return;
     const data = {
       name: name.trim(),
-      targetAmount: Number(targetAmount),
+      targetAmount: target,
       icon: icon.trim(),
       color,
       deadline,
@@ -147,15 +160,22 @@ export default function GoalsPage() {
     setFundModal(g);
     setFundAction(action);
     setFundAmount("");
+    setFundError("");
   };
 
   const handleFund = () => {
-    if (!fundModal || !fundAmount || Number(fundAmount) <= 0) return;
+    if (!fundModal) return;
+    const parsed = validateAmount(fundAmount);
+    if (!parsed.ok) {
+      setFundError(parsed.error);
+      focusFirstInvalid({ amount: parsed.error }, { amount: "fund-amount" });
+      return;
+    }
     if (fundAction === "add") {
-      addToSavings(fundModal.id, Number(fundAmount));
+      addToSavings(fundModal.id, parsed.value);
       toast("Funds added");
     } else {
-      withdrawFromSavings(fundModal.id, Number(fundAmount));
+      withdrawFromSavings(fundModal.id, parsed.value);
       toast("Funds withdrawn");
     }
     setFundModal(null);
@@ -182,11 +202,11 @@ export default function GoalsPage() {
         <div id="goals-summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Card id="total-saved">
             <p className="text-sm text-[var(--muted-foreground)]">Total Saved</p>
-            <p className="mt-1 text-xl font-bold text-[var(--success)] tabular-nums">{formatCurrency(totalSaved, currency)}</p>
+            <p className="mt-1 text-xl font-bold text-[var(--success)] tabular-nums">{formatCurrency(totalSaved, currency, { compact: true })}</p>
           </Card>
           <Card id="total-target">
             <p className="text-sm text-[var(--muted-foreground)]">Total Target</p>
-            <p className="mt-1 text-xl font-bold text-[var(--primary)] tabular-nums">{formatCurrency(totalTarget, currency)}</p>
+            <p className="mt-1 text-xl font-bold text-[var(--primary)] tabular-nums">{formatCurrency(totalTarget, currency, { compact: true })}</p>
           </Card>
           <Card id="overall-progress">
             <p className="text-sm text-[var(--muted-foreground)]">Overall Progress</p>
@@ -197,7 +217,7 @@ export default function GoalsPage() {
           <Card id="avg-savings">
             <p className="text-sm text-[var(--muted-foreground)]">Avg Monthly Savings</p>
             <p className="mt-1 text-xl font-bold text-[var(--foreground)] tabular-nums">
-              {formatCurrency(monthlySavingsRate, currency)}
+              {formatCurrency(monthlySavingsRate, currency, { compact: true })}
             </p>
           </Card>
         </div>
@@ -269,10 +289,10 @@ export default function GoalsPage() {
                     {/* Amounts */}
                     <div className="flex items-baseline gap-1 mt-2">
                       <span className="text-lg font-bold tabular-nums" style={{ color: isComplete ? "var(--success)" : g.color }}>
-                        {formatCurrency(g.savedAmount, currency)}
+                        {formatCurrency(g.savedAmount, currency, { compact: true })}
                       </span>
                       <span className="text-sm text-[var(--muted-foreground)]">
-                        / {formatCurrency(g.targetAmount, currency)}
+                        / {formatCurrency(g.targetAmount, currency, { compact: true })}
                       </span>
                     </div>
 
@@ -298,12 +318,12 @@ export default function GoalsPage() {
                       <div className="mt-2 space-y-1">
                         {behindPace && requiredMonthly !== null && (
                           <p className="text-xs font-medium text-[var(--warning)]">
-                            You need to save {formatCurrency(requiredMonthly, currency)}/month to hit your goal
+                            You need to save {formatCurrency(requiredMonthly, currency, { compact: true })}/month to hit your goal
                           </p>
                         )}
                         {!behindPace && requiredMonthly !== null && monthlySavingsRate > 0 && (
                           <p className="text-xs text-[var(--success)]">
-                            On pace — saving {formatCurrency(monthlySavingsRate, currency)}/month
+                            On pace — saving {formatCurrency(monthlySavingsRate, currency, { compact: true })}/month
                           </p>
                         )}
                         {estCompletion && !g.deadline && (
@@ -341,11 +361,9 @@ export default function GoalsPage() {
       {/* Create/Edit Goal Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editItem ? "Edit Goal" : "New Savings Goal"}>
         <div className="space-y-4">
-          <Input label="Goal Name" id="goal-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Vacation Fund" />
-          {errors.name && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.name}</p>}
+          <Input label="Goal Name" id="goal-name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} placeholder="e.g., Vacation Fund" error={errors.name} />
 
-          <Input label="Target Amount" id="goal-target" type="number" min="0" step="0.01" value={targetAmount} onChange={(e) => setTargetAmount(e.target.value)} placeholder="0.00" />
-          {errors.target && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.target}</p>}
+          <CurrencyInput label="Target Amount" id="goal-target" value={targetAmount} onChange={(v) => { setTargetAmount(v); clearError("target"); }} error={errors.target} />
 
           <Input label="Target Date (optional)" id="goal-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
 
@@ -357,8 +375,7 @@ export default function GoalsPage() {
             options={categoryOptions}
           />
 
-          <Input label="Icon (emoji)" id="goal-icon" value={icon} onChange={(e) => setIcon(e.target.value)} placeholder="e.g., 🏖️" />
-          {errors.icon && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.icon}</p>}
+          <Input label="Icon (emoji)" id="goal-icon" value={icon} onChange={(e) => { setIcon(e.target.value); clearError("icon"); }} placeholder="e.g., 🏖️" error={errors.icon} />
 
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-medium text-[var(--foreground)]">Color</label>
@@ -384,18 +401,15 @@ export default function GoalsPage() {
         <div className="space-y-4">
           {fundModal && (
             <p className="text-sm text-[var(--muted-foreground)]">
-              Current: {formatCurrency(fundModal.savedAmount, currency)} / {formatCurrency(fundModal.targetAmount, currency)}
+              Current: {formatCurrency(fundModal.savedAmount, currency, { compact: true })} / {formatCurrency(fundModal.targetAmount, currency, { compact: true })}
             </p>
           )}
-          <Input
+          <CurrencyInput
             label="Amount"
             id="fund-amount"
-            type="number"
-            min="0"
-            step="0.01"
             value={fundAmount}
-            onChange={(e) => setFundAmount(e.target.value)}
-            placeholder="0.00"
+            onChange={(v) => { setFundAmount(v); setFundError(""); }}
+            error={fundError || undefined}
           />
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setFundModal(null)} className="flex-1">Cancel</Button>

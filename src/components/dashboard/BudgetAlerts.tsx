@@ -53,7 +53,7 @@ export function BudgetAlerts() {
                 {exceededAlerts.length} budget{exceededAlerts.length !== 1 ? "s" : ""} exceeded
               </p>
               <p className="text-xs text-[var(--destructive)]/80 mt-0.5">
-                {exceededAlerts.map((a) => `${a.icon} ${a.name} (${formatCurrency(a.spent - a.budget, currency)} over)`).join(" · ")}
+                {exceededAlerts.map((a) => `${a.icon} ${a.name} (${formatCurrency(a.spent - a.budget, currency, { compact: true })} over)`).join(" · ")}
               </p>
             </div>
             <svg className="shrink-0 mt-1 text-[var(--destructive)]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

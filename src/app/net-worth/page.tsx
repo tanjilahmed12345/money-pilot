@@ -8,12 +8,13 @@ import { Asset, Liability, AssetType, LiabilityType } from "@/types";
 import { Card, CardTitle, CardValue } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { formatCurrency, getCurrentMonth, getMonthName } from "@/utils";
+import { validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 const NetWorthChart = dynamic(
@@ -65,6 +66,7 @@ export default function NetWorthPage() {
 
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [assetType, setAssetType] = useState<AssetType>("bank");
   const [liabilityType, setLiabilityType] = useState<LiabilityType>("loan");
 
@@ -75,17 +77,39 @@ export default function NetWorthPage() {
   // The first snapshot of each month is created on app load by
   // useEnsureNetWorthSnapshot (ClientLayout); edits below refresh the current month's snapshot.
 
+  const clearError = (field: string) =>
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+
+  /** Returns the parsed amount, or null after showing errors and focusing the first invalid field. */
+  const validateForm = (ids: { name: string; amount: string }, nameMessage: string) => {
+    const e: Record<string, string> = {};
+    if (!name.trim()) e.name = nameMessage;
+    const parsed = validateAmount(amount);
+    if (!parsed.ok) e.amount = parsed.error;
+    setErrors(e);
+    focusFirstInvalid(e, ids);
+    return Object.keys(e).length === 0 && parsed.ok ? parsed.value : null;
+  };
+
   const openAddAsset = () => {
+    setErrors({});
     setEditAsset(null); setName(""); setAmount(""); setAssetType("bank");
     setAssetModal(true);
   };
   const openEditAsset = (a: Asset) => {
+    setErrors({});
     setEditAsset(a); setName(a.name); setAmount(String(a.amount)); setAssetType(a.type);
     setAssetModal(true);
   };
   const saveAsset = () => {
-    if (!name.trim() || !amount || Number(amount) <= 0) return;
-    const data = { name: name.trim(), amount: Number(amount), type: assetType, icon: ASSET_ICONS[assetType] };
+    const value = validateForm({ name: "asset-name", amount: "asset-amount" }, "Enter a name for the asset");
+    if (value === null) return;
+    const data = { name: name.trim(), amount: value, type: assetType, icon: ASSET_ICONS[assetType] };
     if (editAsset) {
       updateAsset(editAsset.id, data);
       toast("Asset updated");
@@ -98,16 +122,19 @@ export default function NetWorthPage() {
   };
 
   const openAddLiability = () => {
+    setErrors({});
     setEditLiability(null); setName(""); setAmount(""); setLiabilityType("loan");
     setLiabilityModal(true);
   };
   const openEditLiability = (l: Liability) => {
+    setErrors({});
     setEditLiability(l); setName(l.name); setAmount(String(l.amount)); setLiabilityType(l.type);
     setLiabilityModal(true);
   };
   const saveLiability = () => {
-    if (!name.trim() || !amount || Number(amount) <= 0) return;
-    const data = { name: name.trim(), amount: Number(amount), type: liabilityType, icon: LIABILITY_ICONS[liabilityType] };
+    const value = validateForm({ name: "liability-name", amount: "liability-amount" }, "Enter a name for the liability");
+    if (value === null) return;
+    const data = { name: name.trim(), amount: value, type: liabilityType, icon: LIABILITY_ICONS[liabilityType] };
     if (editLiability) {
       updateLiability(editLiability.id, data);
       toast("Liability updated");
@@ -141,20 +168,20 @@ export default function NetWorthPage() {
           <Card id="total-assets">
             <CardTitle>Total Assets</CardTitle>
             <CardValue className="mt-2">
-              <span className="text-[var(--success)] tabular-nums">{formatCurrency(totalAssets, currency)}</span>
+              <span className="text-[var(--success)] tabular-nums">{formatCurrency(totalAssets, currency, { compact: true })}</span>
             </CardValue>
           </Card>
           <Card id="total-liabilities">
             <CardTitle>Total Liabilities</CardTitle>
             <CardValue className="mt-2">
-              <span className="text-[var(--destructive)] tabular-nums">{formatCurrency(totalLiabilities, currency)}</span>
+              <span className="text-[var(--destructive)] tabular-nums">{formatCurrency(totalLiabilities, currency, { compact: true })}</span>
             </CardValue>
           </Card>
           <Card id="net-worth-value">
             <CardTitle>Net Worth</CardTitle>
             <CardValue className="mt-2">
               <span style={{ color: netWorth >= 0 ? "var(--success)" : "var(--destructive)" }} className="tabular-nums">
-                {formatCurrency(Math.abs(netWorth), currency)}
+                {formatCurrency(Math.abs(netWorth), currency, { compact: true })}
                 {netWorth < 0 && " (negative)"}
               </span>
             </CardValue>
@@ -200,7 +227,7 @@ export default function NetWorthPage() {
                     <Badge color="#22c55e">{ASSET_OPTIONS.find((o) => o.value === a.type)?.label || a.type}</Badge>
                   </div>
                   <span className="text-sm font-bold text-[var(--success)] tabular-nums whitespace-nowrap shrink-0">
-                    {formatCurrency(a.amount, currency)}
+                    {formatCurrency(a.amount, currency, { compact: true })}
                   </span>
                 </div>
                 <div className="flex items-center justify-end gap-1 mt-2 pt-2 border-t border-[var(--border)] sm:mt-0 sm:pt-0 sm:border-t-0">
@@ -242,7 +269,7 @@ export default function NetWorthPage() {
                     <Badge color="#ef4444">{LIABILITY_OPTIONS.find((o) => o.value === l.type)?.label || l.type}</Badge>
                   </div>
                   <span className="text-sm font-bold text-[var(--destructive)] tabular-nums whitespace-nowrap shrink-0">
-                    {formatCurrency(l.amount, currency)}
+                    {formatCurrency(l.amount, currency, { compact: true })}
                   </span>
                 </div>
                 <div className="flex items-center justify-end gap-1 mt-2 pt-2 border-t border-[var(--border)] sm:mt-0 sm:pt-0 sm:border-t-0">
@@ -266,8 +293,8 @@ export default function NetWorthPage() {
       {/* Asset Modal */}
       <Modal open={assetModal} onClose={() => setAssetModal(false)} title={editAsset ? "Edit Asset" : "Add Asset"}>
         <div className="space-y-4">
-          <Input label="Name" id="asset-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Savings Account" />
-          <Input label="Value" id="asset-amount" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+          <Input label="Name" id="asset-name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} placeholder="e.g., Savings Account" error={errors.name} />
+          <CurrencyInput label="Value" id="asset-amount" value={amount} onChange={(v) => { setAmount(v); clearError("amount"); }} error={errors.amount} />
           <Select label="Type" id="asset-type" value={assetType} onChange={(e) => setAssetType(e.target.value as AssetType)} options={ASSET_OPTIONS} />
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setAssetModal(false)} className="flex-1">Cancel</Button>
@@ -279,8 +306,8 @@ export default function NetWorthPage() {
       {/* Liability Modal */}
       <Modal open={liabilityModal} onClose={() => setLiabilityModal(false)} title={editLiability ? "Edit Liability" : "Add Liability"}>
         <div className="space-y-4">
-          <Input label="Name" id="liability-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Car Loan" />
-          <Input label="Amount Owed" id="liability-amount" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+          <Input label="Name" id="liability-name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} placeholder="e.g., Car Loan" error={errors.name} />
+          <CurrencyInput label="Amount Owed" id="liability-amount" value={amount} onChange={(v) => { setAmount(v); clearError("amount"); }} error={errors.amount} />
           <Select label="Type" id="liability-type" value={liabilityType} onChange={(e) => setLiabilityType(e.target.value as LiabilityType)} options={LIABILITY_OPTIONS} />
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setLiabilityModal(false)} className="flex-1">Cancel</Button>

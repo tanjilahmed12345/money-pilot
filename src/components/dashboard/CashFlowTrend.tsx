@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, getMonthlyData, parseLocalDate } from "@/utils";
+import { formatCurrency, formatCurrencyShort, getMonthlyData, parseLocalDate } from "@/utils";
 import {
   BarChart,
   Bar,
@@ -77,11 +77,8 @@ export function CashFlowTrend() {
             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
             axisLine={false}
             tickLine={false}
-            tickFormatter={(v) => {
-              if (v >= 1000) return `${(v / 1000).toFixed(0)}k`;
-              return String(v);
-            }}
-            width={45}
+            tickFormatter={(v) => formatCurrencyShort(Number(v), currency)}
+            width={56}
           />
           <Tooltip
             contentStyle={{
@@ -92,7 +89,7 @@ export function CashFlowTrend() {
               fontSize: "13px",
             }}
             formatter={(value, name) => [
-              formatCurrency(Number(value), currency),
+              formatCurrency(Number(value), currency, { compact: true }),
               name === "income" ? "Income" : "Expenses",
             ]}
             labelFormatter={(label) => label}
@@ -127,7 +124,7 @@ export function CashFlowTrend() {
               className="text-sm font-bold"
               style={{ color: isPositive ? "var(--success)" : "var(--destructive)" }}
             >
-              {isPositive ? "+" : "-"}{formatCurrency(Math.abs(latest.net), currency)}
+              {isPositive ? "+" : "-"}{formatCurrency(Math.abs(latest.net), currency, { compact: true })}
             </span>
           </div>
         );

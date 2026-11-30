@@ -40,10 +40,11 @@ describe("formatCurrency", () => {
     expect(formatCurrency(5, "$")).toBe("$5.00");
     expect(formatCurrency(1234.5, "৳")).toBe("৳1,234.50");
     expect(formatCurrency(1234567.891, "€")).toBe("€1,234,567.89");
+    expect(formatCurrency(1234567.891, "৳")).toBe("৳12,34,567.89");
   });
 
-  it("puts the minus sign after the symbol for negatives (current behaviour)", () => {
-    expect(formatCurrency(-5, "৳")).toBe("৳-5.00");
+  it("puts the minus sign before the symbol for negatives", () => {
+    expect(formatCurrency(-5, "৳")).toBe("-৳5.00");
   });
 });
 

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useStore } from "@/store";
 import { getCategoryMonthlyTrends } from "@/lib/anomaly";
+import { formatCurrency, formatCurrencyShort } from "@/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 export function CategoryTrendsChart() {
@@ -38,11 +39,11 @@ export function CategoryTrendsChart() {
       <LineChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
         <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-        <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} domain={[0, yMax]} />
+        <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} domain={[0, yMax]} tickFormatter={(v) => formatCurrencyShort(Number(v), currency)} width={64} />
         <Tooltip
           formatter={(value, name) => {
             const s = series.find((s) => s.catId === name);
-            return [`${currency}${Number(value).toFixed(2)}`, s?.name || String(name)];
+            return [formatCurrency(Number(value), currency, { compact: true }), s?.name || String(name)];
           }}
           contentStyle={{
             backgroundColor: "var(--card)",

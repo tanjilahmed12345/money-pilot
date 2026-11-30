@@ -13,11 +13,11 @@ export function StatsBar() {
     const stats = getStats(transactions);
     return [
       { label: "Total Transactions", value: String(stats.totalTransactions), icon: "📊", accent: "#06b6d4" },
-      { label: "Avg. Daily Spend", value: formatCurrency(stats.avgDailySpend, currency), icon: "📅", accent: "#f59e0b" },
-      { label: "Projected Monthly", value: formatCurrency(stats.projectedMonthly, currency), icon: "📈", accent: "#10b981" },
+      { label: "Avg. Daily Spend", value: formatCurrency(stats.avgDailySpend, currency, { compact: true }), icon: "📅", accent: "#f59e0b" },
+      { label: "Projected Monthly", value: formatCurrency(stats.projectedMonthly, currency, { compact: true }), icon: "📈", accent: "#10b981" },
       {
         label: "Highest Expense",
-        value: stats.highestExpense ? formatCurrency(stats.highestExpense.amount, currency) : "N/A",
+        value: stats.highestExpense ? formatCurrency(stats.highestExpense.amount, currency, { compact: true }) : "N/A",
         sub: stats.highestExpense?.title,
         icon: "🔥",
         accent: "#f97316",

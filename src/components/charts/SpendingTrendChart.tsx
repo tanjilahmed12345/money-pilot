@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useStore } from "@/store";
-import { getMonthlyData, getMonthName } from "@/utils";
+import { formatCurrency, formatCurrencyShort, getMonthlyData, getMonthName } from "@/utils";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 export function SpendingTrendChart() {
@@ -23,9 +23,9 @@ export function SpendingTrendChart() {
       <LineChart data={data} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
-        <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+        <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickFormatter={(v) => formatCurrencyShort(Number(v), currency)} width={64} />
         <Tooltip
-          formatter={(value) => [`${currency}${Number(value).toFixed(2)}`]}
+          formatter={(value) => [formatCurrency(Number(value), currency, { compact: true })]}
           contentStyle={{
             backgroundColor: "var(--card)",
             border: "1px solid var(--border)",

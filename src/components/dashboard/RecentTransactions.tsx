@@ -55,7 +55,7 @@ export function RecentTransactions() {
                   className="text-sm font-semibold tabular-nums"
                   style={{ color: t.type === "transfer" ? "var(--primary)" : t.type === "income" ? "var(--success)" : "var(--destructive)" }}
                 >
-                  {t.type === "transfer" ? "↔ " : t.type === "income" ? "+" : "-"}{formatCurrency(t.amount, currency)}
+                  {t.type === "transfer" ? "↔ " : t.type === "income" ? "+" : "-"}{formatCurrency(t.amount, currency, { compact: true })}
                 </span>
               </div>
             );

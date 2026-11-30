@@ -98,10 +98,10 @@ export default function AnalyticsPage() {
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         <p className="text-sm font-bold text-[var(--card-foreground)] tabular-nums">
-                          {formatCurrency(a.currentSpend, currency)}
+                          {formatCurrency(a.currentSpend, currency, { compact: true })}
                         </p>
                         <p className="text-xs text-[var(--muted-foreground)] tabular-nums">
-                          avg {formatCurrency(a.avgSpend, currency)}
+                          avg {formatCurrency(a.avgSpend, currency, { compact: true })}
                         </p>
                       </div>
                       <Badge color="#f59e0b">+{a.percentAbove.toFixed(0)}%</Badge>
@@ -168,13 +168,13 @@ export default function AnalyticsPage() {
                           </div>
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums font-semibold text-[var(--card-foreground)]">
-                          {formatCurrency(a.currentSpend, currency)}
+                          {formatCurrency(a.currentSpend, currency, { compact: true })}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums text-[var(--muted-foreground)]">
-                          {formatCurrency(a.avgSpend, currency)}
+                          {formatCurrency(a.avgSpend, currency, { compact: true })}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums text-[var(--destructive)]">
-                          +{formatCurrency(a.currentSpend - a.avgSpend, currency)}
+                          +{formatCurrency(a.currentSpend - a.avgSpend, currency, { compact: true })}
                         </td>
                         <td className="px-3 py-2 text-right">
                           <Badge color="#f59e0b">+{a.percentAbove.toFixed(0)}%</Badge>

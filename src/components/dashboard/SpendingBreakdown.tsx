@@ -124,7 +124,7 @@ export function SpendingBreakdown() {
                   ))}
                 </Pie>
                 <Tooltip
-                  formatter={(value) => [`${currency}${Number(value).toFixed(2)}`, "Amount"]}
+                  formatter={(value) => [formatCurrency(Number(value), currency, { compact: true }), "Amount"]}
                   contentStyle={{
                     backgroundColor: "var(--card)",
                     border: "1px solid var(--border)",
@@ -139,7 +139,7 @@ export function SpendingBreakdown() {
               <div className="text-center">
                 <p className="text-xs text-[var(--muted-foreground)]">Total</p>
                 <p className="text-lg font-bold text-[var(--card-foreground)]">
-                  {formatCurrency(total, currency)}
+                  {formatCurrency(total, currency, { compact: true })}
                 </p>
               </div>
             </div>
@@ -164,7 +164,7 @@ export function SpendingBreakdown() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-semibold text-[var(--card-foreground)]">
-                    {formatCurrency(d.value, currency)}
+                    {formatCurrency(d.value, currency, { compact: true })}
                   </span>
                   <Badge color={d.color}>{d.percent.toFixed(0)}%</Badge>
                 </div>
@@ -187,7 +187,7 @@ export function SpendingBreakdown() {
                 {drillTransactions.length} transaction{drillTransactions.length !== 1 ? "s" : ""}
               </span>
               <span className="text-sm font-bold" style={{ color: drillCat.color }}>
-                {formatCurrency(drillCat.value, currency)}
+                {formatCurrency(drillCat.value, currency, { compact: true })}
               </span>
             </div>
             <div className="max-h-80 overflow-y-auto space-y-2">
@@ -201,7 +201,7 @@ export function SpendingBreakdown() {
                     <p className="text-xs text-[var(--muted-foreground)]">{formatDate(t.date)}</p>
                   </div>
                   <span className="text-sm font-semibold text-[var(--destructive)]">
-                    -{formatCurrency(t.amount, currency)}
+                    -{formatCurrency(t.amount, currency, { compact: true })}
                   </span>
                 </div>
               ))}

@@ -1,26 +1,33 @@
 "use client";
 
 import { cn } from "@/utils";
+import { FIELD_BASE, FieldLabel, FieldMessages, fieldBorder, useField } from "./field";
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  label?: string;
+  label?: React.ReactNode;
+  /** Error text. Sets aria-invalid and is announced; linked through aria-describedby. */
+  error?: string;
+  hint?: React.ReactNode;
   options: { value: string; label: string }[];
 }
 
-export function Select({ label, options, className, id, ...props }: SelectProps) {
+export function Select({
+  label,
+  error,
+  hint,
+  options,
+  className,
+  id,
+  "aria-describedby": describedBy,
+  ...props
+}: SelectProps) {
+  const field = useField({ id, error, hint, describedBy });
   return (
     <div className="flex flex-col gap-1.5">
-      {label && (
-        <label htmlFor={id} className="text-sm font-medium text-[var(--foreground)]">
-          {label}
-        </label>
-      )}
+      {label && <FieldLabel htmlFor={field.id}>{label}</FieldLabel>}
       <select
-        id={id}
-        className={cn(
-          "w-full rounded-lg border border-[var(--input)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] focus:border-[var(--ring)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/20 transition-colors",
-          className
-        )}
+        {...field.controlProps}
+        className={cn(FIELD_BASE, fieldBorder(!!error), className)}
         {...props}
       >
         {options.map((opt) => (
@@ -29,6 +36,7 @@ export function Select({ label, options, className, id, ...props }: SelectProps)
           </option>
         ))}
       </select>
+      <FieldMessages hint={hint} hintId={field.hintId} error={error} errorId={field.errorId} />
     </div>
   );
 }

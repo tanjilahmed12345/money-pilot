@@ -124,7 +124,7 @@ export function TransactionList({ transactions, onEdit }: TransactionListProps) 
                   className="text-sm font-semibold whitespace-nowrap tabular-nums"
                   style={{ color: amountColor }}
                 >
-                  {amountPrefix}{formatCurrency(t.amount, currency)}
+                  {amountPrefix}{formatCurrency(t.amount, currency, { compact: true })}
                 </span>
                 {locked ? (
                   <Link

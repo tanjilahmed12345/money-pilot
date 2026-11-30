@@ -7,11 +7,12 @@ import { RecurringTransaction, TransactionType, RecurringTag } from "@/types";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
+import { validateAmount, focusFirstInvalid, formatCurrency, formatDate, todayLocal, isDateOnly } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import {
@@ -125,17 +126,28 @@ export default function RecurringPage() {
   const validate = () => {
     const e: Record<string, string> = {};
     if (!title.trim()) e.title = "Title is required";
-    if (!amount || Number(amount) <= 0) e.amount = "Amount must be positive";
+    const parsed = validateAmount(amount);
+    if (!parsed.ok) e.amount = parsed.error;
     if (!category) e.category = "Category is required";
     setErrors(e);
-    return Object.keys(e).length === 0;
+    focusFirstInvalid(e, { title: "rec-title", amount: "rec-amount", category: "rec-category" });
+    return Object.keys(e).length === 0 && parsed.ok ? parsed.value : null;
   };
 
+  const clearError = (field: string) =>
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+
   const handleSave = () => {
-    if (!validate()) return;
+    const value = validate();
+    if (value === null) return;
     const nextDue = calcNextDueDate(frequency, startDate);
     const data = {
-      title: title.trim(), amount: Number(amount), type, category,
+      title: title.trim(), amount: value, type, category,
       notes: notes.trim(), frequency, startDate, tag,
       nextDueDate: nextDue, paused: editItem?.paused || false,
     };
@@ -182,7 +194,7 @@ export default function RecurringPage() {
           <Card id="monthly-cost" className="p-4 sm:p-6">
             <p className="text-xs sm:text-sm text-[var(--muted-foreground)]">Est. Monthly Cost</p>
             <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--destructive)] tabular-nums">
-              {formatCurrency(totalMonthly, currency)}
+              {formatCurrency(totalMonthly, currency, { compact: true })}
             </p>
           </Card>
           <Card id="paused-recurring" className="p-4 sm:p-6">
@@ -240,7 +252,7 @@ export default function RecurringPage() {
                     className="text-sm font-bold tabular-nums whitespace-nowrap shrink-0"
                     style={{ color: r.type === "transfer" ? "var(--primary)" : r.type === "income" ? "var(--success)" : "var(--destructive)" }}
                   >
-                    {r.type === "transfer" ? "↔ " : r.type === "income" ? "+" : "-"}{formatCurrency(r.amount, currency)}
+                    {r.type === "transfer" ? "↔ " : r.type === "income" ? "+" : "-"}{formatCurrency(r.amount, currency, { compact: true })}
                   </span>
                 </div>
 
@@ -307,11 +319,9 @@ export default function RecurringPage() {
         title={editItem ? "Edit Template" : "Add Recurring Template"}
       >
         <div className="space-y-4">
-          <Input label="Title" id="rec-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Netflix Subscription" />
-          {errors.title && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.title}</p>}
+          <Input label="Title" id="rec-title" value={title} onChange={(e) => { setTitle(e.target.value); clearError("title"); }} placeholder="e.g., Netflix Subscription" error={errors.title} />
 
-          <Input label="Amount" id="rec-amount" type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
-          {errors.amount && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.amount}</p>}
+          <CurrencyInput label="Amount" id="rec-amount" value={amount} onChange={(v) => { setAmount(v); clearError("amount"); }} error={errors.amount} />
 
           <div className="flex gap-2">
             {(["expense", "income", "transfer"] as const).map((t) => (
@@ -328,8 +338,7 @@ export default function RecurringPage() {
           </div>
 
           <Select label="Tag" id="rec-tag" value={tag} onChange={(e) => setTag(e.target.value as RecurringTag)} options={tagOptions} />
-          <Select label="Category" id="rec-category" value={category} onChange={(e) => setCategory(e.target.value)} options={categoryOptions} />
-          {errors.category && <p className="text-xs text-[var(--destructive)] -mt-3">{errors.category}</p>}
+          <Select label="Category" id="rec-category" value={category} onChange={(e) => { setCategory(e.target.value); clearError("category"); }} options={categoryOptions} error={errors.category} />
 
           <Select label="Frequency" id="rec-frequency" value={frequency}
             onChange={(e) => setFrequency(e.target.value as RecurringTransaction["frequency"])}

@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useStore } from "@/store";
-import { getMonthlyData } from "@/utils";
+import { formatCurrency, formatCurrencyShort, getMonthlyData } from "@/utils";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 type RangeOption = 6 | 12;
@@ -55,10 +55,12 @@ export function MonthlyBarChart() {
             tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
             domain={[0, yMax]}
             allowDataOverflow={false}
+            tickFormatter={(v) => formatCurrencyShort(Number(v), currency)}
+            width={64}
           />
           <Tooltip
             formatter={(value, name) => [
-              `${currency}${Number(value).toFixed(2)}`,
+              formatCurrency(Number(value), currency, { compact: true }),
               name === "income" ? "Income" : "Expense",
             ]}
             contentStyle={{

@@ -6,11 +6,12 @@ import { useShallowStore } from "@/hooks/useShallowStore";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
-import { formatCurrency, getCurrentMonth, getMonthName, isMonthKey, shiftMonthKey } from "@/utils";
+import { validateAmount, focusFirstInvalid, formatCurrency, getCurrentMonth, getMonthName, isMonthKey, shiftMonthKey } from "@/utils";
 import { useToast } from "@/components/ui/Toast";
 
 function getStatusColor(spent: number, budget: number) {
@@ -41,6 +42,7 @@ export default function BudgetPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("overall");
   const [amount, setAmount] = useState("");
+  const [amountError, setAmountError] = useState("");
   const [month, setMonth] = useState(getCurrentMonth());
 
   // The month being viewed and edited. Budgets, spending and copy-from-last-month
@@ -70,12 +72,17 @@ export default function BudgetPage() {
   };
 
   const handleSave = () => {
-    if (!amount || Number(amount) <= 0) return;
+    const parsed = validateAmount(amount);
+    if (!parsed.ok) {
+      setAmountError(parsed.error);
+      focusFirstInvalid({ amount: parsed.error }, { amount: "budget-amount" });
+      return;
+    }
     if (!isMonthKey(month)) {
       toast("Choose a valid month", "error");
       return;
     }
-    setBudget(selectedCategory, Number(amount), month);
+    setBudget(selectedCategory, parsed.value, month);
     setModalOpen(false);
     setAmount("");
     // Jump to the month just saved so the budget is never invisible.
@@ -85,6 +92,7 @@ export default function BudgetPage() {
 
   const openModal = () => {
     setMonth(selectedMonth);
+    setAmountError("");
     setModalOpen(true);
   };
 
@@ -169,13 +177,13 @@ export default function BudgetPage() {
           <Card id="total-budget" className="p-4 sm:p-6">
             <p className="text-xs sm:text-sm text-[var(--muted-foreground)]">Total Budget</p>
             <p className="mt-1 text-lg sm:text-xl font-bold text-[var(--foreground)] tabular-nums">
-              {formatCurrency(totalBudget, currency)}
+              {formatCurrency(totalBudget, currency, { compact: true })}
             </p>
           </Card>
           <Card className="p-4 sm:p-6">
             <p className="text-xs sm:text-sm text-[var(--muted-foreground)]">Total Spent</p>
             <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums" style={{ color: totalSpent > totalBudget ? "var(--destructive)" : "var(--foreground)" }}>
-              {formatCurrency(totalSpent, currency)}
+              {formatCurrency(totalSpent, currency, { compact: true })}
             </p>
           </Card>
           <Card className="p-4 sm:p-6">
@@ -243,10 +251,10 @@ export default function BudgetPage() {
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-[var(--muted-foreground)] tabular-nums">
-                      Spent: {formatCurrency(spent, currency)}
+                      Spent: {formatCurrency(spent, currency, { compact: true })}
                     </span>
                     <span className="text-[var(--muted-foreground)] tabular-nums">
-                      Budget: {formatCurrency(b.amount, currency)}
+                      Budget: {formatCurrency(b.amount, currency, { compact: true })}
                     </span>
                   </div>
                   <div className="h-3 rounded-full bg-[var(--secondary)] overflow-hidden">
@@ -261,8 +269,8 @@ export default function BudgetPage() {
                     </span>
                     <span className="text-[var(--muted-foreground)] tabular-nums">
                       {spent >= b.amount
-                        ? `${formatCurrency(spent - b.amount, currency)} over`
-                        : `${formatCurrency(b.amount - spent, currency)} remaining`}
+                        ? `${formatCurrency(spent - b.amount, currency, { compact: true })} over`
+                        : `${formatCurrency(b.amount - spent, currency, { compact: true })} remaining`}
                     </span>
                   </div>
                   {rawPct >= 90 && rawPct < 100 && (
@@ -277,7 +285,7 @@ export default function BudgetPage() {
                   )}
                   {spent >= b.amount && (
                     <div className="mt-2 rounded-lg bg-[var(--destructive)]/10 px-3 py-2 text-xs font-medium text-[var(--destructive)]">
-                      Budget exceeded by {formatCurrency(spent - b.amount, currency)}!
+                      Budget exceeded by {formatCurrency(spent - b.amount, currency, { compact: true })}!
                     </div>
                   )}
                 </div>
@@ -296,15 +304,12 @@ export default function BudgetPage() {
             onChange={(e) => setSelectedCategory(e.target.value)}
             options={categoryOptions}
           />
-          <Input
+          <CurrencyInput
             label="Budget Amount"
             id="budget-amount"
-            type="number"
-            min="0"
-            step="0.01"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
+            onChange={(v) => { setAmount(v); setAmountError(""); }}
+            error={amountError || undefined}
           />
           <Input
             label="Month"

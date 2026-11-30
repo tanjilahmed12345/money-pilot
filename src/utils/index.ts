@@ -1,16 +1,10 @@
-import { Transaction, Currency } from "@/types";
+import { Transaction } from "@/types";
 import { LEND_BORROW_NOTE_MARKER } from "@/lib/lend-borrow-pair";
 import { currentMonthKey, parseDateForDisplay, addMonthsToKey } from "./dates";
 
 export * from "./dates";
-
-export function formatCurrency(amount: number, currency: Currency): string {
-  const formatted = amount.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${currency}${formatted}`;
-}
+export * from "./money";
+export * from "./amount-input";
 
 export function formatDate(dateStr: string): string {
   return parseDateForDisplay(dateStr).toLocaleDateString("en-US", {

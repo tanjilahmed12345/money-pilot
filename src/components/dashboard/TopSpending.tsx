@@ -39,7 +39,7 @@ export function TopSpending() {
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-semibold text-[var(--card-foreground)]">
-                    {formatCurrency(amount, currency)}
+                    {formatCurrency(amount, currency, { compact: true })}
                   </span>
                   <span className="text-xs text-[var(--muted-foreground)] ml-2">
                     {pct.toFixed(0)}%

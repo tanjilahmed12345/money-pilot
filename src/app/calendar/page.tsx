@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency, getDaysInMonth, getFirstDayOfMonth, formatDate, parseDateForDisplay } from "@/utils";
+import { formatCurrency, formatCurrencyShort, getDaysInMonth, getFirstDayOfMonth, formatDate, parseDateForDisplay } from "@/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -131,7 +131,7 @@ export default function CalendarPage() {
                 <span>{day}</span>
                 {exp > 0 && (
                   <span className="mt-0.5 text-[10px] font-medium text-[var(--destructive)]">
-                    {currency}{exp >= 1000 ? `${(exp / 1000).toFixed(1)}k` : exp.toFixed(0)}
+                    {formatCurrencyShort(exp, currency)}
                   </span>
                 )}
                 {hasTx && (
@@ -175,7 +175,7 @@ export default function CalendarPage() {
                   className="text-sm font-semibold"
                   style={{ color: t.type === "transfer" ? "var(--primary)" : t.type === "income" ? "var(--success)" : "var(--destructive)" }}
                 >
-                  {t.type === "transfer" ? "↔ " : t.type === "income" ? "+" : "-"}{formatCurrency(t.amount, currency)}
+                  {t.type === "transfer" ? "↔ " : t.type === "income" ? "+" : "-"}{formatCurrency(t.amount, currency, { compact: true })}
                 </span>
               </div>
             );
