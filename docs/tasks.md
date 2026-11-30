@@ -10,8 +10,8 @@ Pipeline per task: coder → qa-expert → code-reviewer → push (owner granted
 
 ## Phase 0 — Foundation (enables safe change)
 - T01 DONE Tooling: flat eslint.config.mjs; Vitest; npm scripts `test`, `typecheck`; untrack tsconfig.tsbuildinfo; remove unused html2canvas and @types/html2canvas; swap uuid for crypto.randomUUID.
-- T02 PLANNED Prisma migration for LendBorrowTransaction (missing from prisma/migrations, so a fresh `migrate deploy` DB 500s on /api/data). Fix or remove the broken seed.ts. Use migrations only.
-- T03 PLANNED `todayLocal()` / local month helpers replacing all `toISOString().split("T")[0]` (wrong day 00:00–06:00 in BD). Fix UTC parse of "YYYY-MM-DD". Unit tests.
+- T02 DONE Prisma migration for LendBorrowTransaction (missing from prisma/migrations, so a fresh `migrate deploy` DB 500s on /api/data). Fix or remove the broken seed.ts. Use migrations only.
+- T03 IN_PROGRESS `todayLocal()` / local month helpers replacing all `toISOString().split("T")[0]` (wrong day 00:00–06:00 in BD). Fix UTC parse of "YYYY-MM-DD". Unit tests.
 
 ## Phase 1 — Security & data integrity (Critical/High)
 - T10 PLANNED Shared zod validation layer. Whitelist fields on all 7 `[id]` PATCH routes (mass assignment lets a user move or plant rows in another account), every create, settings upsert (userId squat), import (cap rows, map fields), merchant-map, budgets, snapshots. Bad id → 404 not 500. Client `id` ignored.

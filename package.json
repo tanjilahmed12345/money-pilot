@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "db:migrate": "prisma migrate dev",
-    "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "test": "vitest run",
@@ -43,7 +43,6 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.14",
     "tailwindcss": "^4",
-    "tsx": "^4.21.0",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
