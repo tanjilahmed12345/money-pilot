@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => {
     prisma: {
       $queryRaw: vi.fn(),
       $executeRaw: vi.fn(),
+      $transaction: vi.fn(),
+      category: { createMany: vi.fn() },
       user: { findUnique: vi.fn(), update: vi.fn() },
       passwordResetToken: { findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), delete: vi.fn() },
     },
@@ -73,6 +75,9 @@ beforeEach(() => {
     throw new Error(`unexpected query: ${sql}`);
   });
   mocks.prisma.user.findUnique.mockResolvedValue({ tokenVersion: 3 });
+  // Register creates the user and seeds default categories in one interactive transaction.
+  mocks.prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mocks.prisma));
+  mocks.prisma.category.createMany.mockResolvedValue({ count: 9 });
   mocks.compare.mockResolvedValue(true);
   mocks.hash.mockResolvedValue("new-hash");
 });
@@ -255,6 +260,24 @@ describe("POST /api/auth/register", () => {
     expect([name, email, password]).toEqual(["Bob", "bob@example.com", "new-hash"]);
     expect((await verifyToken(cookieToken(res) as string))?.tv).toBe(0);
     expect(await res.json()).toEqual({ user: { id: "u2", name: "Bob", email: "bob@example.com" } });
+  });
+
+  it("creates the user and seeds the default categories in one transaction (same client)", async () => {
+    const res = await register(post("register", { ...body, email: "bob@example.com" }));
+    expect(res.status).toBe(201);
+    expect(mocks.prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mocks.prisma.category.createMany).toHaveBeenCalledTimes(1);
+    const arg = mocks.prisma.category.createMany.mock.calls[0][0];
+    expect(arg.skipDuplicates).toBe(true);
+    expect(arg.data).toHaveLength(9);
+    expect(arg.data.every((d: { userId: string }) => d.userId === "u2")).toBe(true);
+  });
+
+  it("a seed failure aborts registration (500) without setting a cookie", async () => {
+    mocks.prisma.category.createMany.mockRejectedValue(new Error("boom"));
+    const res = await register(post("register", { ...body, email: "bob@example.com" }));
+    expect(res.status).toBe(500);
+    expect(res.headers.get("set-cookie")).toBeNull();
   });
 
   it.each([

@@ -40,13 +40,20 @@ export async function GET() {
 
     // Users who registered before default categories were seeded (or lost them to the old
     // reset bug) have none. Seed lazily; skipDuplicates makes concurrent loads safe.
+    // By design, a user who deletes every category gets the defaults back on the next load.
+    // A seed failure must not fail the whole data load: log it and return what was found.
     let categories = loadedCategories;
     if (categories.length === 0) {
-      await seedDefaultCategories(prisma, userId);
-      categories = await prisma.category.findMany({
-        where: { userId },
-        orderBy: { createdAt: "asc" },
-      });
+      try {
+        await seedDefaultCategories(prisma, userId);
+        categories = await prisma.category.findMany({
+          where: { userId },
+          orderBy: { createdAt: "asc" },
+        });
+      } catch (seedError) {
+        const e = seedError as { name?: string; code?: string };
+        console.error("[GET /api/data] default category seed failed", { name: e?.name, code: e?.code });
+      }
     }
 
     const merchantMap: Record<string, string> = {};

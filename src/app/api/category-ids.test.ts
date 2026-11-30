@@ -59,8 +59,13 @@ const fake = vi.hoisted(() => {
       const rows = table(model);
       const where = (arg.where ?? {}) as Record<string, unknown>;
       switch (op) {
-        case "findMany":
-          return clone(rows.filter((r) => matches(r, where)));
+        case "findMany": {
+          const found = rows.filter((r) => matches(r, where));
+          if ((arg.orderBy as { createdAt?: string } | undefined)?.createdAt === "asc") {
+            found.sort((a, b) => Number(a.createdAt as number | Date) - Number(b.createdAt as number | Date));
+          }
+          return clone(found);
+        }
         case "findUnique": {
           const found = rows.find((r) => matches(r, where));
           return found ? clone(found) : null;
@@ -78,7 +83,7 @@ const fake = vi.hoisted(() => {
               if (arg.skipDuplicates) continue;
               throw p2002();
             }
-            rows.push({ ...d, createdAt: ++seq });
+            rows.push({ ...d, createdAt: d.createdAt ?? ++seq });
             count++;
           }
           return { count };
@@ -159,12 +164,31 @@ const fake = vi.hoisted(() => {
     requireAuth: vi.fn(),
     hash: vi.fn(async () => "hashed"),
     createToken: vi.fn(async () => "token"),
+    /** stands in for user-queries.createUser (raw INSERT): writes into the fake User table */
+    createUser: vi.fn(async (data: { name: string; email: string }) => {
+      state.calls.push({ model: "user", op: "create", arg: data });
+      if (state.failOn === "user.create") throw new Error("injected failure");
+      const row = { id: `u-${++seq}`, name: data.name, email: data.email } as unknown as Row;
+      (state.tables.user ??= []).push(row);
+      return { id: row.id as string, name: data.name, email: data.email };
+    }),
   };
 });
 
 vi.mock("@/lib/auth-api", () => ({ requireAuth: fake.requireAuth }));
 vi.mock("@/lib/prisma", () => ({ prisma: fake.prisma }));
 vi.mock("bcryptjs", () => ({ default: { hash: fake.hash } }));
+vi.mock("@/lib/user-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/user-queries")>()),
+  findUserByEmail: async () => null,
+  createUser: fake.createUser,
+}));
+vi.mock("@/lib/rate-limit", () => ({
+  rateLimit: async () => ({ ok: true }),
+  rateLimitKey: (...p: string[]) => p.join(":"),
+  getClientIp: () => "1.2.3.4",
+  tooManyRequests: () => new Response(null, { status: 429 }),
+}));
 vi.mock("@/lib/auth", () => ({
   createToken: fake.createToken,
   getTokenCookieOptions: (token: string) => ({ name: "token", value: token, httpOnly: true }),
@@ -324,7 +348,7 @@ describe("POST /api/reset", () => {
 });
 
 describe("POST /api/auth/register", () => {
-  const body = { name: "New", email: "new@example.com", password: "secret1" };
+  const body = { name: "New", email: "new@example.com", password: "secret123" };
 
   it("seeds the default categories for the new user inside the same transaction as user creation", async () => {
     const res = await register(jsonReq("POST", body));
@@ -387,6 +411,39 @@ describe("GET /api/data lazy seed", () => {
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(200);
     expect(ids(cats(B.userId))).toEqual(DEFAULT_IDS);
+  });
+
+  it("returns the defaults in DEFAULT_CATEGORIES order (createdAt is staggered)", async () => {
+    const res = await getData();
+    const data = (await res.json()) as { categories: Row[] };
+    expect(data.categories.map((c) => c.id)).toEqual(DEFAULT_CATEGORIES.map((c) => c.id));
+  });
+
+  it("a seed failure does not fail the data load: logs it and returns the categories as found", async () => {
+    fake.state.failOn = "category.createMany";
+
+    const res = await getData();
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { categories: Row[]; transactions: unknown[] };
+    expect(data.categories).toEqual([]);
+    expect(data.transactions).toEqual([]);
+    expect(console.error).toHaveBeenCalledWith(
+      "[GET /api/data] default category seed failed",
+      expect.objectContaining({ name: "Error" })
+    );
+  });
+
+  it("by design, deleting every category brings the defaults back on the next load", async () => {
+    giveDefaults(B.userId);
+    for (const c of DEFAULT_CATEGORIES) {
+      expect((await deleteCategory(jsonReq("DELETE", {}), params(c.id))).status).toBe(200);
+    }
+    expect(cats(B.userId)).toHaveLength(0);
+
+    const data = (await (await getData()).json()) as { categories: Row[] };
+
+    expect(ids(data.categories)).toEqual(DEFAULT_IDS);
   });
 
   it("works for a user whose ids collide on the OLD schema (no throw; the colliding rows are skipped)", async () => {
@@ -466,6 +523,19 @@ describe("seedDefaultCategories", () => {
     expect(arg.skipDuplicates).toBe(true);
     expect(arg.data.map((d) => d.id).sort()).toEqual(DEFAULT_IDS);
     expect(arg.data.every((d) => d.userId === "user-z")).toBe(true);
+  });
+
+  it("staggers createdAt by 1 ms per default so the order is deterministic", async () => {
+    await seedDefaultCategories(fake.prisma as never, "user-z");
+    const data = (fake.state.calls[0].arg as { data: { id: string; createdAt: Date }[] }).data;
+    expect(data.map((d) => d.id)).toEqual(DEFAULT_CATEGORIES.map((c) => c.id));
+    const t = data.map((d) => d.createdAt.getTime());
+    for (let i = 1; i < t.length; i++) expect(t[i] - t[i - 1]).toBe(1);
+  });
+
+  it("strict mode (resets) passes skipDuplicates false", async () => {
+    await seedDefaultCategories(fake.prisma as never, "user-z", { skipDuplicates: false });
+    expect((fake.state.calls[0].arg as { skipDuplicates: boolean }).skipDuplicates).toBe(false);
   });
 
   it("is idempotent", async () => {

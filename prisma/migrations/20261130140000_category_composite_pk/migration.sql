@@ -4,12 +4,20 @@
 -- Existing rows are unaffected ("id" was globally unique, so ("userId", "id") is too).
 -- The table is small and the ALTERs run inside one DO block (one transaction); the
 -- ACCESS EXCLUSIVE lock is held only for the duration of the index rebuild.
--- Old code keeps working while this is pending or after it ran: every query it
--- issues is a plain WHERE "userId" = $1 AND "id" = $2.
 --
--- Rollback (only if no user has two categories sharing an id, otherwise it fails):
+-- Deploy order: run this migration BEFORE the code that seeds per-user categories ships.
+-- The new queries are plain WHERE "userId" = $1 AND "id" = $2, so they run on the old
+-- schema too, but without this migration users after the first get no default categories
+-- (the seeds skip the colliding ids) and /api/reset and /api/categories/reset return 409
+-- (they roll back, so no data is lost).
+--
+-- Rollback: the rollback fails if any id is shared between users (e.g. both own
+-- cat-food) -- delete/rename the duplicates first. Re-running this migration afterwards
+-- is safe.
+--   BEGIN;
 --   ALTER TABLE "Category" DROP CONSTRAINT "Category_pkey";
 --   ALTER TABLE "Category" ADD CONSTRAINT "Category_pkey" PRIMARY KEY ("id");
+--   COMMIT;
 
 -- AlterTable
 DO $$
