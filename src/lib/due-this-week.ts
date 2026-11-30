@@ -2,7 +2,7 @@
 // callers pass `today` as a local "YYYY-MM-DD").
 
 import type { LendBorrowTransaction, RecurringTransaction, TransactionType } from "@/types";
-import { calcNextDueDate } from "@/lib/recurring";
+import { resolveDueDate } from "@/lib/recurring";
 import { daysBetween, isDateOnly } from "@/utils/dates";
 
 /** Recurring items due from today through today + 7 days (inclusive) are shown. */
@@ -17,15 +17,6 @@ export interface DueRecurringItem {
   /** Whole days from today to `dueDate`; negative when overdue. */
   daysUntil: number;
   overdue: boolean;
-}
-
-/**
- * Next due date of a recurring item, resolved like the /recurring page does: a valid stored
- * `nextDueDate` wins, otherwise it is rolled forward from the start date.
- */
-function resolveDueDate(r: RecurringTransaction, today: string): string {
-  if (r.nextDueDate && isDateOnly(r.nextDueDate)) return r.nextDueDate;
-  return calcNextDueDate(r.frequency, r.startDate, today);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { addDays, isDateOnly } from "@/utils/dates";
-import { advanceDueDate, calcNextDueDate } from "@/lib/recurring";
+import { advanceDueDate, resolveDueDate } from "@/lib/recurring";
 
 type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 
@@ -44,15 +44,8 @@ export interface RecurringLike {
   nextDueDate: string | null;
 }
 
-/**
- * The due date the item is waiting on. A stored `nextDueDate` wins; a missing or malformed
- * one is recomputed from `startDate` as the first occurrence on or after `today` (what the
- * client has always done), so an item with no history never back-fills old periods.
- */
-export function resolveDueDate(item: RecurringLike, today: string): string {
-  if (item.nextDueDate && isDateOnly(item.nextDueDate)) return item.nextDueDate;
-  return calcNextDueDate(item.frequency, item.startDate ?? undefined, today);
-}
+// `resolveDueDate` lives in @/lib/recurring (shared with the dashboard); re-exported for existing callers.
+export { resolveDueDate };
 
 export interface CatchUpPlan {
   /** Due dates on or before `today`, oldest first, at most `cap`. */

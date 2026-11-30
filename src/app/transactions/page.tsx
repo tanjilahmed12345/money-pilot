@@ -99,12 +99,6 @@ export default function TransactionsPage() {
   const pairedIds = useMemo(() => pairedIdSet(lendBorrowTransactions), [lendBorrowTransactions]);
   const filtered = useFilteredTransactions(transactions, filters, pairedIds);
 
-  const openAdd = () => {
-    setEditTx(null);
-    setFormKey((k) => k + 1);
-    setDrawerOpen(true);
-  };
-
   const openEdit = (t: Transaction) => {
     // Lend/borrow-generated transactions are edited on the Lend & Borrow page (one-way cascade).
     if (isLockedPairedTransaction(t, lendBorrowTransactions, pairedIds)) {
@@ -116,10 +110,9 @@ export default function TransactionsPage() {
     setDrawerOpen(true);
   };
 
-  const closeDrawer = () => {
-    setDrawerOpen(false);
-    setEditTx(null);
-  };
+  // Only edits use this local drawer; "Add" goes through the global quick-add drawer. editTx stays set
+  // while the drawer slides out so the form does not flip to a blank "add" state mid-transition.
+  const closeDrawer = () => setDrawerOpen(false);
 
   return (
     <div className="space-y-6">
@@ -127,7 +120,7 @@ export default function TransactionsPage() {
         <p className="text-sm text-[var(--muted-foreground)]">
           {filtered.length} transaction{filtered.length !== 1 ? "s" : ""}
         </p>
-        <Button onClick={openAdd}>
+        <Button onClick={openQuickAdd}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -138,12 +131,8 @@ export default function TransactionsPage() {
       <div id="transaction-filters"><TransactionFilters filters={filters} onChange={updateFilters} defaultFilters={defaultFilters} /></div>
       <div id="transaction-list"><TransactionList transactions={filtered} onEdit={openEdit} /></div>
 
-      <Drawer
-        open={drawerOpen}
-        onClose={closeDrawer}
-        title={editTx ? "Edit Transaction" : "Add Transaction"}
-      >
-        <TransactionForm key={formKey} editTransaction={editTx} onClose={closeDrawer} />
+      <Drawer open={drawerOpen} onClose={closeDrawer} title="Edit Transaction">
+        {editTx && <TransactionForm key={formKey} editTransaction={editTx} onClose={closeDrawer} />}
       </Drawer>
     </div>
   );

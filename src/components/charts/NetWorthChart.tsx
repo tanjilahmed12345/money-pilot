@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useStore } from "@/store";
 import { formatCurrency, formatCurrencyShort, getMonthName } from "@/utils";
 import { ChartFigure } from "./ChartFigure";
-import { summarizeSeries } from "./chart-summary";
+import { seriesTable, summarizeSeries } from "./chart-summary";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart } from "recharts";
 
 export function NetWorthChart() {
@@ -26,19 +26,17 @@ export function NetWorthChart() {
   const yMin = Math.floor(minVal * 1.1);
   const yMax = Math.ceil(maxVal * 1.1) || 100;
 
-  const summary = summarizeSeries(
-    "Net worth over time",
-    data.map((d) => ({ label: d.name, values: { netWorth: d.netWorth, assets: d.assets, liabilities: d.liabilities } })),
-    [
-      { key: "netWorth", label: "Net worth" },
-      { key: "assets", label: "Assets" },
-      { key: "liabilities", label: "Liabilities" },
-    ],
-    (n) => formatCurrency(n, currency)
-  );
+  const points = data.map((d) => ({ label: d.name, values: { netWorth: d.netWorth, assets: d.assets, liabilities: d.liabilities } }));
+  const series = [
+    { key: "netWorth", label: "Net worth" },
+    { key: "assets", label: "Assets" },
+    { key: "liabilities", label: "Liabilities" },
+  ];
+  const money = (n: number) => formatCurrency(n, currency);
+  const summary = summarizeSeries("Net worth over time", points, series, money);
 
   return (
-    <ChartFigure summary={summary}>
+    <ChartFigure summary={summary} table={seriesTable("Net worth over time", points, series, money)}>
     <ResponsiveContainer width="100%" height={300}>
       <AreaChart data={data} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />

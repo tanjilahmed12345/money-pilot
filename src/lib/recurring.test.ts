@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { advanceDueDate, calcNextDueDate, daysUntilDue, isDueToday, isOverdue } from "./recurring";
+import { advanceDueDate, calcNextDueDate, daysUntilDue, isDueToday, isOverdue, resolveDueDate } from "./recurring";
 
 const originalTZ = process.env.TZ;
 
@@ -175,5 +175,21 @@ describe("malformed dates", () => {
     expect(calcNextDueDate("yearly", "2024-03-09")).toBe("2026-03-09");
     expect(calcNextDueDate("yearly", "2024-03-10")).toBe("2025-03-10");
     expect(calcNextDueDate("weekly", "2025-03-09")).toBe("2025-03-16");
+  });
+});
+
+describe("resolveDueDate (shared by dashboard and server apply)", () => {
+  it("prefers a valid stored nextDueDate", () => {
+    expect(resolveDueDate({ frequency: "monthly", startDate: "2026-01-01", nextDueDate: "2026-03-03" }, "2026-11-30")).toBe("2026-03-03");
+  });
+  it("ignores a malformed stored date and rolls forward from the start date (undefined or null alike)", () => {
+    const base = { frequency: "monthly" as const, startDate: "2026-01-31" };
+    expect(resolveDueDate({ ...base, nextDueDate: "03/03/2026" }, "2026-11-30")).toBe("2026-11-30");
+    expect(resolveDueDate({ ...base, nextDueDate: null }, "2026-11-30")).toBe("2026-11-30");
+    expect(resolveDueDate({ ...base }, "2026-11-30")).toBe("2026-11-30");
+  });
+  it("uses today when there is no start date", () => {
+    expect(resolveDueDate({ frequency: "weekly", startDate: null, nextDueDate: null }, "2026-11-30")).toBe("2026-11-30");
+    expect(resolveDueDate({ frequency: "weekly" }, "2026-11-30")).toBe("2026-11-30");
   });
 });

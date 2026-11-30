@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatDate, getCurrentMonth, getMonthName } from "@/utils";
 import { ChartFigure } from "@/components/charts/ChartFigure";
-import { summarizeCategories } from "@/components/charts/chart-summary";
+import { categoryTable, summarizeCategories } from "@/components/charts/chart-summary";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
 interface SliceData {
@@ -106,48 +106,51 @@ export function SpendingBreakdown() {
         <EmptyState icon="📊" title="No expenses this month" description="Expenses for this month will appear here" />
       ) : (
         <>
-          <div className="relative">
-            <ChartFigure summary={summarizeCategories(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency))}>
-            <ResponsiveContainer width="100%" height={280}>
-              <PieChart>
-                <Pie
-                  data={data}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={70}
-                  outerRadius={100}
-                  paddingAngle={3}
-                  dataKey="value"
-                  isAnimationActive={false}
-                  onClick={(_, index) => setDrillCat(data[index])}
-                  className="cursor-pointer"
-                >
-                  {data.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} stroke={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(value) => [formatCurrency(Number(value), currency, { compact: true }), "Amount"]}
-                  contentStyle={{
-                    backgroundColor: "var(--card)",
-                    border: "1px solid var(--border)",
-                    borderRadius: "8px",
-                    color: "var(--card-foreground)",
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            </ChartFigure>
-            {/* Center total */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="text-center">
-                <p className="text-xs text-[var(--muted-foreground)]">Total</p>
-                <p className="text-lg font-bold text-[var(--card-foreground)]">
-                  {formatCurrency(total, currency, { compact: true })}
-                </p>
+          <ChartFigure
+            summary={summarizeCategories(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency))}
+            table={categoryTable(`Spending by category, ${monthLabel}`, data, (n) => formatCurrency(n, currency), "Spent")}
+          >
+            {/* The centre total sits inside the figure so it disappears with the chart when the table is shown. */}
+            <div className="relative">
+              <ResponsiveContainer width="100%" height={280}>
+                <PieChart>
+                  <Pie
+                    data={data}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={70}
+                    outerRadius={100}
+                    paddingAngle={3}
+                    dataKey="value"
+                    isAnimationActive={false}
+                    onClick={(_, index) => setDrillCat(data[index])}
+                    className="cursor-pointer"
+                  >
+                    {data.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} stroke={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(value) => [formatCurrency(Number(value), currency, { compact: true }), "Amount"]}
+                    contentStyle={{
+                      backgroundColor: "var(--card)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "8px",
+                      color: "var(--card-foreground)",
+                    }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="text-center">
+                  <p className="text-xs text-[var(--muted-foreground)]">Total</p>
+                  <p className="text-lg font-bold text-[var(--card-foreground)]">
+                    {formatCurrency(total, currency, { compact: true })}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
+          </ChartFigure>
 
           {/* Legend */}
           <div className="mt-4 space-y-2">

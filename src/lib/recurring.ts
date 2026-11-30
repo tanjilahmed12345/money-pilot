@@ -65,6 +65,24 @@ export function calcNextDueDate(frequency: Frequency, fromDate?: string, today: 
   return next;
 }
 
+/** The fields `resolveDueDate` reads; satisfied by the client item (undefined) and the DB row (null). */
+export interface DueDateSource {
+  frequency: Frequency;
+  startDate?: string | null;
+  nextDueDate?: string | null;
+}
+
+/**
+ * The due date a recurring item is waiting on. A stored `nextDueDate` wins; a missing or malformed
+ * one is recomputed from `startDate` as the first occurrence on or after `today` (so an item with no
+ * history never back-fills old periods). Shared by the dashboard, the /recurring page and the
+ * server-side apply.
+ */
+export function resolveDueDate(item: DueDateSource, today: string): string {
+  if (item.nextDueDate && isDateOnly(item.nextDueDate)) return item.nextDueDate;
+  return calcNextDueDate(item.frequency, item.startDate ?? undefined, today);
+}
+
 /**
  * Next due date after `currentDue`; returns `currentDue` unchanged when it is
  * not a valid date-only string. Pass `anchorDate` (the series start date)

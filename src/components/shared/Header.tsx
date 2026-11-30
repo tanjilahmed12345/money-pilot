@@ -5,58 +5,8 @@ import { useRouter, usePathname } from "next/navigation";
 import { useStore } from "@/store";
 import { useQuickAdd } from "./QuickAdd";
 import { searchTransactions, transactionSearchHref } from "@/lib/transaction-search";
+import { layoutSearchResults, moveActiveIndex, searchOptionId, searchPages } from "@/lib/header-search";
 import { formatCurrency, formatDate } from "@/utils";
-
-// ─── Search Index ────────────────────────────────────────────
-const SEARCH_INDEX = [
-  { label: "Budget Alerts", page: "Dashboard", href: "/dashboard#budget-alerts" },
-  { label: "Spending Anomaly Alerts", page: "Dashboard", href: "/dashboard#spending-anomalies" },
-  { label: "Total Balance", page: "Dashboard", href: "/dashboard#stat-cards" },
-  { label: "Monthly Income", page: "Dashboard", href: "/dashboard#stat-cards" },
-  { label: "Monthly Expenses", page: "Dashboard", href: "/dashboard#stat-cards" },
-  { label: "Savings Rate", page: "Dashboard", href: "/dashboard#stat-cards" },
-  { label: "Due This Week", page: "Dashboard", href: "/dashboard#due-this-week" },
-  { label: "Recent Transactions", page: "Dashboard", href: "/dashboard#recent-transactions" },
-  { label: "AI Spending Insight", page: "Dashboard", href: "/dashboard#ai-insight" },
-  { label: "Spending Breakdown", page: "Dashboard", href: "/dashboard#spending-breakdown" },
-  { label: "Transactions", page: "Transactions", href: "/transactions" },
-  { label: "Transaction Filters", page: "Transactions", href: "/transactions#transaction-filters" },
-  { label: "Analytics Overview", page: "Analytics", href: "/analytics" },
-  { label: "Category-wise Expenses", page: "Analytics", href: "/analytics#category-expenses" },
-  { label: "Spending Trend", page: "Analytics", href: "/analytics#spending-trend" },
-  { label: "Budget", page: "Budget", href: "/budget" },
-  { label: "Recurring Transactions", page: "Recurring", href: "/recurring" },
-  { label: "Savings Goals", page: "Goals", href: "/goals" },
-  { label: "Net Worth", page: "Net Worth", href: "/net-worth" },
-  { label: "Calendar", page: "Calendar", href: "/calendar" },
-  { label: "Reports", page: "Reports", href: "/reports" },
-  { label: "Export PDF", page: "Reports", href: "/reports" },
-  { label: "Import Transactions", page: "Import CSV", href: "/import" },
-  { label: "Settings", page: "Settings", href: "/settings" },
-  { label: "Theme", page: "Settings", href: "/settings#appearance" },
-  { label: "Currency", page: "Settings", href: "/settings#appearance" },
-  { label: "Categories", page: "Settings", href: "/settings#categories-section" },
-  { label: "Data Management", page: "Settings", href: "/settings#data-management" },
-];
-
-function searchIndex(query: string) {
-  if (!query.trim()) return [];
-  const q = query.toLowerCase();
-  const matches = SEARCH_INDEX.filter(
-    (item) =>
-      item.label.toLowerCase().includes(q) ||
-      item.page.toLowerCase().includes(q)
-  );
-  const seen = new Map<string, { label: string; locations: { page: string; href: string }[] }>();
-  for (const m of matches) {
-    if (!seen.has(m.label)) seen.set(m.label, { label: m.label, locations: [] });
-    const entry = seen.get(m.label)!;
-    if (!entry.locations.some((l) => l.href === m.href)) {
-      entry.locations.push({ page: m.page, href: m.href });
-    }
-  }
-  return Array.from(seen.values()).slice(0, 8);
-}
 
 // ─── Page title + subtitle from path ─────────────────────────
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
@@ -120,7 +70,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   const transactions = useStore((s) => s.transactions);
   const currency = useStore((s) => s.settings.currency);
 
-  const results = searchIndex(query);
+  const results = useMemo(() => searchPages(query), [query]);
   const txResults = useMemo(() => searchTransactions(transactions, query), [transactions, query]);
   const pageMeta = PAGE_META[pathname];
   const pageTitle = pageMeta?.title || "MoneyPilot";
@@ -230,18 +180,14 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
   );
 
   // Pages first, then transactions; the option index (aria-activedescendant) runs across both groups.
-  const pageItems = results.flatMap((r) =>
-    r.locations.map((loc) => ({ label: r.label, ...loc }))
+  const { pageItems, flatItems, count: resultCount } = useMemo(
+    () => layoutSearchResults(results, txResults, transactionSearchHref),
+    [results, txResults]
   );
-  const flatItems = [
-    ...pageItems.map((p) => ({ href: p.href })),
-    ...txResults.map((t) => ({ href: transactionSearchHref(t) })),
-  ];
-  const resultCount = flatItems.length;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex((i) => Math.min(i + 1, flatItems.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIndex((i) => Math.max(i - 1, 0)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex((i) => moveActiveIndex(i, "down", flatItems.length)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIndex((i) => moveActiveIndex(i, "up", flatItems.length)); }
     else if (e.key === "Enter" && activeIndex >= 0 && flatItems[activeIndex]) { e.preventDefault(); navigate(flatItems[activeIndex].href); }
   };
 
@@ -305,7 +251,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
             aria-autocomplete="list"
             aria-expanded={open && resultCount > 0}
             aria-controls="header-search-results"
-            aria-activedescendant={open && activeIndex >= 0 ? `header-search-option-${activeIndex}` : undefined}
+            aria-activedescendant={open && activeIndex >= 0 ? searchOptionId(activeIndex) : undefined}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 py-2 pl-9 pr-20 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:border-[var(--primary)]/40 focus:bg-[var(--card)] transition-all"
           />
           <kbd aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 hidden md:inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
@@ -340,7 +286,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                     return (
                       <button
                         key={`${result.label}-${loc.href}`}
-                        id={`header-search-option-${idx}`}
+                        id={searchOptionId(idx)}
                         role="option"
                         aria-selected={idx === activeIndex}
                         tabIndex={-1}
@@ -380,7 +326,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
               return (
                 <button
                   key={t.id}
-                  id={`header-search-option-${idx}`}
+                  id={searchOptionId(idx)}
                   role="option"
                   aria-selected={active}
                   tabIndex={-1}

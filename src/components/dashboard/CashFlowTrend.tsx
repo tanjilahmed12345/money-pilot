@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency, formatCurrencyShort, getMonthlyData, parseLocalDate } from "@/utils";
 import { ChartFigure } from "@/components/charts/ChartFigure";
-import { summarizeSeries } from "@/components/charts/chart-summary";
+import { seriesTable, summarizeSeries } from "@/components/charts/chart-summary";
 import {
   BarChart,
   Bar,
@@ -53,6 +53,13 @@ export function CashFlowTrend() {
     );
   }
 
+  const flowTitle = `Income and expenses, last ${chartData.length} months`;
+  const flowSeries = [
+    { key: "income", label: "Income" },
+    { key: "expense", label: "Expense" },
+  ];
+  const flowPoints = chartData.map((d) => ({ label: d.label, values: { income: d.income, expense: d.expense } }));
+
   return (
     <Card>
       <h2 className="text-base sm:text-lg font-semibold text-[var(--card-foreground)] mb-1">
@@ -63,15 +70,8 @@ export function CashFlowTrend() {
       </p>
 
       <ChartFigure
-        summary={summarizeSeries(
-          `Income and expenses, last ${chartData.length} months`,
-          chartData.map((d) => ({ label: d.label, values: { income: d.income, expense: d.expense } })),
-          [
-            { key: "income", label: "Income" },
-            { key: "expense", label: "Expense" },
-          ],
-          (n) => formatCurrency(n, currency)
-        )}
+        summary={summarizeSeries(flowTitle, flowPoints, flowSeries, (n) => formatCurrency(n, currency))}
+        table={seriesTable(flowTitle, flowPoints, flowSeries, (n) => formatCurrency(n, currency))}
       >
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={chartData} barGap={4} barCategoryGap="20%">
